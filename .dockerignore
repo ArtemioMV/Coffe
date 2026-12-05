@@ -1,0 +1,28 @@
+# Nunca secretos ni datos locales dentro de la imagen.
+.env
+.env.*
+!.env.example
+backups
+.cache
+
+# Se reconstruyen dentro de la imagen.
+node_modules
+**/node_modules
+**/.next
+**/.next-e2e
+**/*.tsbuildinfo
+
+# No hacen falta para ejecutar.
+.git
+.agents
+.claude
+.vitest
+tests
+test-results
+playwright-report
+docs
+design
+web
+database
+*.md
+!apps/**/*.md

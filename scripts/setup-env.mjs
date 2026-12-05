@@ -1,33 +1,74 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+// Crea o completa .env usando .env.example como plantilla (mismo orden y comentarios).
+//   npm run env:setup             agrega lo que falte; conserva todos tus valores
+//   npm run env:setup -- --prune  además quita variables que la plantilla ya no tiene
+//                                 (antes guarda una copia en backups/)
+// Nunca imprime valores: solo nombres de variables.
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 
-// Solo añade claves nuevas: nunca imprime ni reemplaza secretos existentes.
-const file = resolve(".env");
-let current = existsSync(file) ? readFileSync(file, "utf8") : "";
-const has = (key) => new RegExp(`^${key}=`, "m").test(current);
-const value = (key) => current.match(new RegExp(`^${key}=(.*)$`, "m"))?.[1]?.replace(/^['"]|['"]$/g, "");
-const existingPassword = value("POSTGRES_PASSWORD");
-const password = existingPassword && !existingPassword.startsWith("generar-") ? existingPassword : randomBytes(24).toString("hex");
-const defaults = {
-  APP_ORIGIN: "http://localhost:3000", NEXT_PUBLIC_APP_NAME: "Restaurante campestre",
-  AUTH_SECRET: randomBytes(48).toString("hex"), SESSION_HOURS: "12", NEXT_PORT: "3000",
-  POSTGRES_USER: "restaurant", POSTGRES_DB: "restaurant", POSTGRES_PASSWORD: password, POSTGRES_PORT: "55432",
-  DATABASE_URL: `postgresql://${value("POSTGRES_USER") || "restaurant"}:${encodeURIComponent(password)}@127.0.0.1:${value("POSTGRES_PORT") || "55432"}/${value("POSTGRES_DB") || "restaurant"}?schema=public`,
-  REDIS_CACHE_URL: "redis://127.0.0.1:56379", REDIS_QUEUE_URL: "redis://127.0.0.1:56380", REDIS_CACHE_PORT: "56379", REDIS_QUEUE_PORT: "56380",
-  SEED_DEMO: "false", SEED_PASSWORD: randomBytes(18).toString("base64url"),
-  BUSINESS_NAME: "", BUSINESS_RUC: "", BUSINESS_ADDRESS: "", CLAIMS_EMAIL: "",
-  SMTP_HOST: "", SMTP_PORT: "587", SMTP_USER: "", SMTP_PASSWORD: "", MAIL_FROM: "",
-  TICKET_WIDTH_MM: "80", INVOICE_PROVIDER: "disabled"
-};
-let added = 0;
-for (const [key, val] of Object.entries(defaults)) {
-  if (!has(key)) { current += `\n${key}=${val}`; added++; }
-  else if (value(key)?.startsWith("generar-") || (key === "DATABASE_URL" && value(key)?.includes(":CAMBIAR@"))) {
-    current = current.replace(new RegExp(`^${key}=.*$`, "m"), `${key}=${val}`); added++;
-  }
+const prune = process.argv.includes("--prune");
+const envFile = resolve(".env");
+const template = readFileSync(resolve(".env.example"), "utf8").replace(/\r\n/g, "\n");
+const current = existsSync(envFile) ? readFileSync(envFile, "utf8").replace(/\r\n/g, "\n") : "";
+
+// Valores actuales (si una clave se repite, gana la última, como en dotenv).
+const values = new Map();
+for (const line of current.split("\n")) {
+  const m = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
+  if (m) values.set(m[1], m[2]);
 }
-writeFileSync(file, current.trimEnd() + "\n", { mode: 0o600 });
-// Next.js carga el archivo raíz mediante next.config.ts; no duplicamos secretos.
+const placeholder = v => v === undefined || v.startsWith("generar-") || v.includes(":CAMBIAR@");
+const secrets = {
+  AUTH_SECRET: () => randomBytes(48).toString("hex"),
+  POSTGRES_PASSWORD: () => randomBytes(24).toString("hex"),
+  SEED_PASSWORD: () => randomBytes(18).toString("base64url")
+};
+
+const added = [], generated = [];
+const templateKeys = new Set();
+const output = [];
+for (const line of template.split("\n")) {
+  const m = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
+  if (!m) { output.push(line); continue; }
+  const [, key, example] = m;
+  templateKeys.add(key);
+  let value = values.get(key);
+  if (placeholder(value)) {
+    if (secrets[key] && (value === undefined || value.startsWith("generar-"))) { value = secrets[key](); generated.push(key); }
+    else if (key === "DATABASE_URL") {
+      const get = (k, d) => (placeholder(values.get(k)) ? undefined : values.get(k)) ?? d;
+      value = `postgresql://${get("POSTGRES_USER", "restaurant")}:${encodeURIComponent(values.get("POSTGRES_PASSWORD"))}@127.0.0.1:${get("POSTGRES_PORT", "55432")}/${get("POSTGRES_DB", "restaurant")}?schema=public`;
+      generated.push(key);
+    } else if (value === undefined) { value = example; added.push(key); }
+  }
+  values.set(key, value);
+  output.push(`${key}=${value}`);
+}
+
+// DATABASE_URL depende de POSTGRES_PASSWORD: si la contraseña se acaba de generar, se recalcula la URL.
+if (generated.includes("POSTGRES_PASSWORD") && !generated.includes("DATABASE_URL")) {
+  const i = output.findIndex(l => l.startsWith("DATABASE_URL="));
+  if (i >= 0 && output[i].includes(":CAMBIAR@")) output[i] = output[i].replace(":CAMBIAR@", `:${encodeURIComponent(values.get("POSTGRES_PASSWORD"))}@`);
+}
+
+const extra = [...values.keys()].filter(k => !templateKeys.has(k));
+if (extra.length && !prune) {
+  output.push("", "# ---- Variables que la plantilla ya no usa (npm run env:setup -- --prune las quita) ----");
+  for (const k of extra) output.push(`${k}=${values.get(k)}`);
+}
+if (prune && extra.length && existsSync(envFile)) {
+  mkdirSync(resolve("backups"), { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  copyFileSync(envFile, resolve("backups", `env-antes-de-limpiar-${stamp}.env`));
+}
+
+writeFileSync(envFile, output.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n", { mode: 0o600 });
 mkdirSync(".cache", { recursive: true });
-console.log(`Configuración lista: ${added} claves añadidas; valores existentes conservados.`);
+
+console.log(`.env listo (${templateKeys.size} variables de la plantilla).`);
+if (added.length) console.log(`  Agregadas con valor por defecto: ${added.join(", ")}`);
+if (generated.length) console.log(`  Generadas (secretos/URL): ${generated.join(", ")}`);
+if (extra.length) console.log(prune
+  ? `  Quitadas (copia en backups/): ${extra.join(", ")}`
+  : `  Sin uso, al final del archivo: ${extra.join(", ")} — usa --prune para quitarlas`);

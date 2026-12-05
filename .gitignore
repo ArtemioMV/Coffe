@@ -44,3 +44,18 @@ test-results/
 *.tsbuildinfo
 apps/web/next-env.d.ts
 apps/web/public/uploads/
+# Certificados y claves privadas de HTTPS (compose.tls.yml): nunca en git
+infra/certs/
+certs/
+# Certificado digital SUNAT (montado en el worker): solo se versiona el LEEME
+infra/sunat/*
+!infra/sunat/LEEME.md
+*.pfx
+*.p12
+
+# Kit de marca: se versionan solo las fuentes. PNG derivados, galería y zip se regeneran con
+# node scripts/export-brand.mjs a partir de design/marca/originales/.
+design/marca/*
+!design/marca/originales/
+!design/marca/la-posada.png
+!design/marca/prompts.json

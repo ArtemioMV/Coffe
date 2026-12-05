@@ -1,7 +1,10 @@
-* text=auto
-*.sql text eol=lf
-*.sh text eol=lf
-*.yml text eol=lf
-*.conf text eol=lf
-*.toml text eol=lf
-Dockerfile text eol=lf
+# Fin de línea LF en todo el texto: los scripts .sh, las plantillas de Nginx y los archivos que
+# se copian a contenedores Linux fallan con CRLF. Git detecta los binarios por su contenido.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.jpg binary
+*.ico binary
+*.zip binary
+*.pfx binary
+*.p12 binary

@@ -1,0 +1,10 @@
+# Activar solo con dominio y certificados reales: ver docs/OPERACION_COMPLETA.md.
+services:
+  nginx:
+    environment:
+      RESTAURANT_DOMAIN: ${RESTAURANT_DOMAIN:?Configura el dominio real}
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:443:443"
+    volumes: !override
+      - ./infra/nginx/tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/certs:/etc/nginx/certs:ro
