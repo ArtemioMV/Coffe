@@ -2,6 +2,9 @@ import { Queue, Worker } from "bullmq";
 import nodemailer from "nodemailer";
 import { db } from "@restaurant/database";
 import { createHash, createDecipheriv } from "node:crypto";
+import { validationAlerts, pickupAlerts } from "./alerts";
+import { maintenance } from "./maintenance";
+import { deliverExternal } from "./external";
 
 const url = new URL(process.env.REDIS_QUEUE_URL || "redis://127.0.0.1:56380");
 const connection = { host: url.hostname, port: Number(url.port || 6379), username: url.username || undefined, password: url.password || undefined, ...(url.protocol === "rediss:" ? { tls: {} } : {}) };
@@ -12,6 +15,7 @@ const worker = new Worker("restaurant-outbox", async job => {
   const record = await db.outboxEvent.findUnique({ where: { id: String(job.data.id) } });
   if (!record || record.processedAt) return;
   try {
+    if (["fiscal.issue", "print.send"].includes(record.type)) await deliverExternal(record.type, record.aggregateId, record.id, record.payload);
     if (record.type === "auth.reset") {
       if (!mailer) throw new Error("SMTP no configurado; entrega pendiente");
       const reset = await db.passwordReset.findUniqueOrThrow({ where: { id: record.aggregateId } });
@@ -32,9 +36,15 @@ const worker = new Worker("restaurant-outbox", async job => {
         messageId: `<${record.id}@restaurant.local>`,
         subject: `${isResponse ? "Respuesta" : "Constancia"} · Hoja ${claim.number}`,
         text: `${isResponse ? "Respuesta a tu hoja" : "Registramos tu hoja"} #${claim.number}\nFecha: ${claim.createdAt.toISOString()}\nTipo: ${claim.kind}\nServicio: ${claim.service}\nDetalle: ${claim.detail}\nPedido: ${claim.request}\n${isResponse ? `Respuesta: ${claim.response}` : "Conserva la constancia descargable desde el enlace de seguimiento que recibiste al registrar la hoja."}` });
-      if (!isResponse && process.env.CLAIMS_EMAIL) await mailer.sendMail({ from: process.env.MAIL_FROM, to: process.env.CLAIMS_EMAIL, subject: `Nueva hoja #${claim.number}`, text: `Ingresa al panel privado para atender la hoja #${claim.number}.` });
+      if (!isResponse && process.env.CLAIMS_EMAIL) {
+        try {
+          await mailer.sendMail({ from: process.env.MAIL_FROM, to: process.env.CLAIMS_EMAIL, subject: `Nueva hoja #${claim.number}`, text: `Ingresa al panel privado para atender la hoja #${claim.number}.` });
+        } catch (copyError) {
+          console.error("claim_internal_copy_failed", copyError instanceof Error ? copyError.name : "unknown");
+        }
+      }
     }
-    await db.outboxEvent.update({ where: { id: record.id }, data: { processedAt: new Date(), lastError: null, attempts: { increment: 1 } } });
+    await db.outboxEvent.update({ where: { id: record.id }, data: { processedAt: new Date(), leasedUntil: null, lastError: null, attempts: { increment: 1 } } });
   } catch (error) {
     await db.outboxEvent.update({ where: { id: record.id }, data: { attempts: { increment: 1 }, lastError: error instanceof Error ? error.message.slice(0, 200) : "Entrega fallida" } });
     throw error;
@@ -45,26 +55,22 @@ worker.on("failed", job => console.error("outbox_delivery_failed", job?.id));
 queue.on("error", error => console.error("queue_error", error.name));
 
 async function dispatch() {
-  const pending = await db.outboxEvent.findMany({ where: { processedAt: null }, orderBy: { createdAt: "asc" }, take: 100 });
-  for (const event of pending) {
-    await queue.add("deliver", { id: event.id }, { jobId: event.id, attempts: 8, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: 86400 }, removeOnFail: { age: 86400 } });
+  for (const [name, task] of [["validationAlerts", validationAlerts], ["pickupAlerts", pickupAlerts], ["maintenance", maintenance]] as const) {
+    try { await task(); } catch (error) { console.error(`${name}_error`, error instanceof Error ? error.name : "unknown"); }
   }
-  // Alerta durable de recogida; ID determinista evita repetición por tick/reinicio.
-  const ready = await db.order.findMany({ where: { status: "READY", acknowledgedAt: null }, include: { attention: { include: { table: true } }, history: { where: { status: "READY" }, orderBy: { createdAt: "desc" }, take: 1 } } });
-  for (const order of ready) {
-    const since = order.history[0]?.createdAt;
-    if (!since) continue;
-    const age = Date.now() - since.getTime();
-    for (const seconds of [60, 120]) {
-      if (age < seconds * 1000) continue;
-      const admins = seconds === 120 ? await db.user.findMany({ where: { active: true, role: "ADMIN" }, select: { id: true } }) : [];
-      const recipients = [...new Set([order.attention?.waiterId, ...admins.map(a => a.id)].filter((v): v is string => !!v))];
-      await db.$transaction(async tx => {
-        const current = await tx.order.findUnique({ where: { id: order.id } });
-        if (current?.status !== "READY" || current.acknowledgedAt) return;
-        const eventId = `reminder_${order.id}_${seconds}`;
-        await tx.notification.createMany({ data: recipients.map(userId => ({ eventId, userId, orderId: order.id, title: `Pedido #${order.number} sigue listo para recoger`, body: `Mesa ${order.attention?.table.name || "—"}` })), skipDuplicates: true });
-      });
+  const now = new Date();
+  // Solo reclamar eventos con intentos pendientes (< 8); los agotados quedan sin lease para permitir reintento manual.
+  const pending = await db.outboxEvent.findMany({ where: { processedAt: null, attempts: { lt: 8 }, OR: [{ leasedUntil: null }, { leasedUntil: { lte: now } }] }, orderBy: { createdAt: "asc" }, take: 100 });
+  for (const event of pending) {
+    const claimed = await db.outboxEvent.updateMany({ where: { id: event.id, processedAt: null, attempts: { lt: 8 }, OR: [{ leasedUntil: null }, { leasedUntil: { lte: now } }] }, data: { leasedUntil: new Date(now.getTime() + 300000) } });
+    if (!claimed.count) continue;
+    try {
+      const existing = await queue.getJob(event.id);
+      if (existing && event.attempts === 0 && await existing.getState() === "failed") await existing.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+      else await queue.add("deliver", { id: event.id }, { jobId: event.id, attempts: 8, backoff: { type: "exponential", delay: 5000 }, removeOnComplete: { age: 86400 }, removeOnFail: { age: 86400 } });
+    } catch (error) {
+      await db.outboxEvent.updateMany({ where: { id: event.id, processedAt: null }, data: { leasedUntil: null } });
+      console.error("outbox_enqueue_error", event.id, error instanceof Error ? error.name : "unknown");
     }
   }
 }
