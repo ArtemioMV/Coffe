@@ -39,7 +39,13 @@ export default async function setup(project: TestProject) {
   execFileSync(process.execPath, [resolve("node_modules/prisma/build/index.js"), "migrate", "deploy", "--schema", "packages/database/prisma/schema.prisma"], {
     env: { ...process.env, DATABASE_URL: databaseUrl }, stdio: "pipe", windowsHide: true
   });
-  project.provide("databaseUrl", databaseUrl);
+  // Igual que en producción: las pruebas usan el rol de ejecución (solo datos), no la cuenta de migraciones.
+  // Si a la app le faltara un permiso, la suite lo detecta.
+  const appPassword = "integracion-rol-de-ejecucion";
+  execFileSync(process.execPath, [resolve("packages/database/scripts/app-role.mjs")], {
+    env: { ...process.env, DATABASE_URL: databaseUrl, POSTGRES_APP_USER: "restaurant_app", POSTGRES_APP_PASSWORD: appPassword }, stdio: "pipe", windowsHide: true
+  });
+  project.provide("databaseUrl", `postgresql://restaurant_app:${appPassword}@127.0.0.1:${port}/restaurant_it?schema=public`);
 
   return async () => {
     await cluster.stop();

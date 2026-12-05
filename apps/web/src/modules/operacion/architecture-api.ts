@@ -5,7 +5,7 @@ import { requireUser } from "@/modules/identidad/service";
 import { openTable, closeTable } from "@/modules/mesas/service";
 import { moveAttention } from "@/modules/mesas/transfers";
 import { changeOrder, listPanelOrders } from "@/modules/pedidos/service";
-import { orderView } from "@/modules/pedidos/order-model";
+import { orderView, viewFor } from "@/modules/pedidos/order-model";
 import { changeItem, readyBatch } from "@/modules/pedidos/items";
 import { accountView, requestBill, reopenAccount } from "@/modules/cuentas/service";
 import { openShift, closeShift, currentShift } from "@/modules/caja/shifts";
@@ -52,7 +52,7 @@ export async function architectureApi(request: Request, parts: string[]) {
     const station = await db.kitchenStation.findFirst({ where: { OR: [{ id: rawId }, { code: rawId }], active: true } });
     assert(station, 404, "Estación no encontrada");
     const orders = await listPanelOrders(actor);
-    return json({ station, orders: orders.map(o => ({ ...orderView(o, true), items: orderView(o, true).items.filter(i => i.station === station.code && ["PENDING", "PREPARING", "READY"].includes(i.status)) })).filter(o => o.items.length) });
+    return json({ station, orders: orders.map(o => viewFor(o, actor)).map(o => ({ ...o, items: o.items.filter(i => i.station === station.code && ["PENDING", "PREPARING", "READY"].includes(i.status)) })).filter(o => o.items.length) });
   }
   if (area === "kds" && resource === "productos" && action === "agotar" && method === "POST") return json(await exhaustProduct(z.cuid().parse(rawId), { ...transition.parse(await body(request)), available: false }, await requireUser(["ADMIN", "KITCHEN"])));
   if (area === "caja" && resource === "turnos" && method === "POST") {

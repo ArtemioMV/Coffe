@@ -1,7 +1,7 @@
 import { compare, hash } from "bcryptjs";
 import { z } from "zod";
 import { db } from "@restaurant/database";
-import { assert } from "@/lib/http";
+import { assert, HttpError } from "@/lib/http";
 import { serial } from "@/lib/transaction";
 import { type Actor } from "@/lib/actor";
 import { safeUser, session } from "./service";
@@ -18,21 +18,34 @@ export const PIN_LOCK_MS = 15 * 60_000;
 export async function loginPin(input: unknown) {
   const data = z.object({ email: z.email().transform(v => v.toLowerCase()), pin: z.string().regex(/^\d{4,6}$/) }).parse(input);
   const user = await db.user.findUnique({ where: { email: data.email } });
-  const locked = Boolean(user?.pinLockedUntil && user.pinLockedUntil > new Date());
-  // Se compara siempre (también si no existe o está bloqueada) para no revelar nada por el tiempo de respuesta.
-  const valid = await compare(data.pin, user?.pinHash || "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYH.jhSu7mMbn5W4KNc9UGcGfk5vPf2a");
   const allowed = Boolean(user?.active && user.pinHash && !["CUSTOMER", "ADMIN"].includes(user.role));
-  assert(!(allowed && locked), 429, "PIN bloqueado por intentos fallidos. Espera 15 minutos o ingresa con tu contraseña.");
-  if (user && allowed && !valid) {
-    const failures = user.pinFailures + 1;
-    const lock = failures >= PIN_MAX_FAILURES;
-    await db.user.update({ where: { id: user.id }, data: lock ? { pinFailures: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } : { pinFailures: failures } });
-    if (lock) await db.auditLog.create({ data: { actorId: user.id, action: "staff.pin.locked", resource: user.id, detail: { failures } } });
+  // Cada intento reserva su lugar en el contador ANTES de comparar, en una sola sentencia (UPDATE … SET n = n + 1 WHERE n < 5).
+  // Así los intentos simultáneos no se pisan: el sexto, aunque llegue a la vez, ya no encuentra lugar y recibe 429.
+  let failures = 0;
+  if (user && allowed) {
+    const now = new Date();
+    const reserved = await db.user.updateMany({ where: { id: user.id, pinFailures: { lt: PIN_MAX_FAILURES }, OR: [{ pinLockedUntil: null }, { pinLockedUntil: { lte: now } }] }, data: { pinFailures: { increment: 1 } } });
+    if (!reserved.count) {
+      // Si el intento que llenó el contador no llegó a fijar el bloqueo (p. ej. se cayó el proceso), se fija aquí.
+      await db.user.updateMany({ where: { id: user.id, pinFailures: { gte: PIN_MAX_FAILURES }, pinLockedUntil: null }, data: { pinFailures: 0, pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) } });
+      await compare(data.pin, DUMMY_HASH);
+      throw new HttpError(429, "PIN bloqueado por intentos fallidos. Espera 15 minutos o ingresa con tu contraseña.");
+    }
+    failures = (await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { pinFailures: true } })).pinFailures;
+  }
+  // Se compara siempre (también si la cuenta no existe) para no revelar nada por el tiempo de respuesta.
+  const valid = await compare(data.pin, user?.pinHash || DUMMY_HASH);
+  if (user && allowed && !valid && failures >= PIN_MAX_FAILURES) {
+    // Solo el intento que llena el contador aplica el bloqueo y lo audita (updateMany condicionado: uno gana).
+    const locked = await db.user.updateMany({ where: { id: user.id, pinFailures: { gte: PIN_MAX_FAILURES } }, data: { pinFailures: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
+    if (locked.count) await db.auditLog.create({ data: { actorId: user.id, action: "staff.pin.locked", resource: user.id, detail: { failures: PIN_MAX_FAILURES } } });
   }
   assert(user && allowed && valid, 401, "Correo o PIN inválidos");
-  if (user.pinFailures || user.pinLockedUntil) await db.user.update({ where: { id: user.id }, data: { pinFailures: 0, pinLockedUntil: null } });
+  await db.user.update({ where: { id: user.id }, data: { pinFailures: 0, pinLockedUntil: null } });
   await session(user.id); return safeUser(user);
 }
+/** Hash de relleno para comparar con el mismo costo cuando no hay PIN real que comparar. */
+const DUMMY_HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYH.jhSu7mMbn5W4KNc9UGcGfk5vPf2a";
 export async function setPin(id: string, input: unknown, actor: Actor) {
   assert(actor.role === "ADMIN", 403, "Solo administración puede asignar PIN de personal");
   const { pin } = z.object({ pin: z.string().regex(/^\d{4,6}$/) }).parse(input);

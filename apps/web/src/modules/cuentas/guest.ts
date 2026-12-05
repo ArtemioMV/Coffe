@@ -36,11 +36,16 @@ export async function guestSession(tx: Prisma.TransactionClient, token: string) 
   return session;
 }
 
+/**
+ * Cuenta de la mesa vista por el cliente. El QR de la mesa es permanente y puede copiarse: hasta que el personal
+ * confirme un pedido de esta sesión (verifiedAt) solo se muestra la mesa, sin importes ni comandas.
+ */
 export async function guestAccount(token: string) {
   const session = await guestSession(db, token);
+  if (!session.verifiedAt) return { id: session.attentionId, verified: false, status: session.attention.status, version: session.attention.version, tableName: session.attention.table.name, total: "0.00", paid: "0.00", orders: [] };
   const orders = await db.order.findMany({ where: { attentionId: session.attentionId }, include: orderInclude, orderBy: { number: "asc" } });
   const billable = orders.filter(o => !["AWAITING_WAITER", "REJECTED", "CANCELLED"].includes(o.status));
-  return { id: session.attentionId, status: session.attention.status, version: session.attention.version, tableName: session.attention.table.name,
+  return { id: session.attentionId, verified: true, status: session.attention.status, version: session.attention.version, tableName: session.attention.table.name,
     total: decimal(billable.reduce((sum, o) => sum + cents(o.total.toFixed(2)), 0) - cents(session.attention.discount.toFixed(2)) + cents(session.attention.tip.add(session.attention.serviceCharge).toFixed(2))),
     paid: decimal(orders.flatMap(o => o.payments).reduce((sum, p) => sum + cents(p.amount.toFixed(2)) - p.refunds.reduce((s, r) => s + cents(r.amount.toFixed(2)), 0), 0)),
     orders: orders.map(o => ({ ...orderView(o), guestName: "", notes: "" })) };
@@ -57,6 +62,9 @@ export async function guestAction(token: string, action: "call" | "bill", key: s
       return { ok: true };
     }
     const account = session.attention;
+    // Pedir la cuenta bloquea nuevos pedidos de la mesa: solo una sesión verificada (con un pedido confirmado por el personal).
+    // Llamar al mozo sí se permite a cualquiera que escaneó el QR: solo genera un aviso.
+    assert(action === "call" || session.verifiedAt, 403, "Podrás pedir la cuenta desde aquí cuando el mozo confirme tu primer pedido. Mientras tanto, usa «Llamar al mozo».");
     assert(account.status === "OPEN" || (action === "call" && account.status !== "CLOSED"), 409, "La cuenta ya fue solicitada o pagada");
     if (action === "bill") {
       assert(!await tx.order.count({ where: { attentionId: account.id, status: "AWAITING_WAITER" } }), 409, "El mozo debe revisar los pedidos pendientes antes de preparar la cuenta");

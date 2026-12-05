@@ -9,6 +9,19 @@ export const paidCents = (order: { payments: { amount: Prisma.Decimal; refunds?:
 /** «#12» para el pedido; «#12 · comanda 2» para lo que se sumó después. */
 export const orderLabel = (order: { number: number; round: number; parent?: { number: number } | null }) =>
   order.round > 1 && order.parent ? `#${order.parent.number} · comanda ${order.round}` : `#${order.number}`;
+/**
+ * Cocina y barra ven qué preparar (mesa, platos, notas, estados), no datos de caja ni del cliente.
+ * Misma forma que orderView para no romper las pantallas; los importes van en cero y el nombre vacío.
+ */
+export function kitchenView(order: FullOrder) {
+  const view = orderView(order, true);
+  return { ...view, guestName: "", total: "0.00", paid: "0.00", accountDiscount: "0.00", accountTip: "0.00",
+    items: view.items.map(item => ({ ...item, price: "0.00", basePrice: "0.00", modifiers: item.modifiers.map(m => ({ ...m, priceExtra: "0.00" })) })) };
+}
+/** Proyección según quién consulta: cocina recibe kitchenView; el resto, orderView. */
+export function viewFor(order: FullOrder, actor: { role: string } | null | undefined, internal = true) {
+  return actor?.role === "KITCHEN" ? kitchenView(order) : orderView(order, internal);
+}
 export function orderView(order: FullOrder, internal = false) {
   return { id: order.id, number: order.number, accountId: order.attentionId ?? order.parentId ?? order.id, accountNumber: order.parent?.number ?? order.number, round: order.round, status: order.status, version: order.version, mode: order.mode,
     guestName: order.guestName, notes: order.notes, total: order.total.toFixed(2), createdAt: order.createdAt,

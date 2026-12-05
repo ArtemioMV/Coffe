@@ -4,7 +4,7 @@ import { db, Prisma } from "@restaurant/database";
 import { serial } from "@/lib/transaction";
 import { Actor } from "@/lib/actor";
 import { accessibleOrder } from "@/modules/pedidos/service";
-import { orderView, orderInclude, BILLABLE, paidCents } from "@/modules/pedidos/order-model";
+import { orderView, viewFor, orderInclude, BILLABLE, paidCents } from "@/modules/pedidos/order-model";
 import { assert } from "@/lib/http";
 import { event } from "@/modules/notificaciones/service";
 import { settings, configuredBusiness } from "@/modules/configuracion/service";
@@ -27,7 +27,7 @@ export async function ticketData(id: string, actor: Actor) {
   const total = group.reduce((sum, o) => sum + cents(o.total.toFixed(2)), 0) - cents(order.attention?.discount.toFixed(2) || "0") + cents(order.attention ? order.attention.tip.add(order.attention.serviceCharge).toFixed(2) : "0");
   const paid = group.reduce((sum, o) => sum + paidCents(o), 0);
   return {
-    order: orderView(order, true),
+    order: viewFor(order, actor),
     account: actor.role === "KITCHEN" ? null : {
       number: group[0]?.number ?? order.parent?.number ?? order.number,
       orders: group.map(o => orderView(o, true)),

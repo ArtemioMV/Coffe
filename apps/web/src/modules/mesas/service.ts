@@ -38,7 +38,8 @@ export async function closeTable(tableId: string, actor: Actor, expectedAttentio
 }
 export async function tableList(actor: Actor) {
   const [tables, histories] = await db.$transaction([
-    db.diningTable.findMany({ orderBy: [{ zone: "asc" }, { name: "asc" }], include: { attentions: { where: { closedAt: null }, include: { waiter: { select: { id: true, name: true } } } } } }),
+    // Sin qrToken: el QR funciona como llave de la mesa y no debe viajar en listados (ver tables/:id/take-order).
+    db.diningTable.findMany({ omit: { qrToken: true }, orderBy: [{ zone: "asc" }, { name: "asc" }], include: { attentions: { where: { closedAt: null }, include: { waiter: { select: { id: true, name: true } } } } } }),
     db.diningTable.findMany({ select: { id: true, attentions: {
       where: { closedAt: { not: null }, ...(actor.role === Role.WAITER ? { waiterId: actor.id } : {}) },
       orderBy: { closedAt: "desc" }, take: 5,

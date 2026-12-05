@@ -2,7 +2,7 @@ import { type OrderStatus, type Prisma } from "@restaurant/database";
 import { cents, decimal, nextStatus } from "@restaurant/contracts";
 import { assert, HttpError } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { orderInclude, orderView } from "@/modules/pedidos/order-model";
+import { orderInclude, viewFor } from "@/modules/pedidos/order-model";
 import { type Actor } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
@@ -60,7 +60,7 @@ export async function changeItem(id: string, action: string, version: number, re
       `Mesa ${order.attention?.table.name || "—"}: ${item.name} ${action === "ready" ? "listo para recoger" : action === "deliver" ? "entregado" : action === "cancel" ? "anulado" : action === "acknowledge" ? "en recogida" : "en preparación"}`, recipients, reason, undefined, item.id);
     if (["acknowledge", "deliver", "cancel"].includes(action)) await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: now } });
     await refreshAccountCharges(tx, order.attentionId);
-    return orderView(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude }), true);
+    return viewFor(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude }), actor);
   };
   return transaction ? work(transaction) : serial(work);
 }

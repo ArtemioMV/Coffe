@@ -5,7 +5,7 @@ import { Button } from "@restaurant/ui";
 import { money, statusLabels } from "@restaurant/contracts";
 import { api, mutation, type Order } from "@/lib/client";
 
-type Account = { status: string; tableName: string; total: string; paid: string; orders?: Order[] };
+type Account = { verified: boolean; status: string; tableName: string; total: string; paid: string; orders?: Order[] };
 
 export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: string; storageKey?: string; tableToken?: string }) {
   const [account, setAccount] = useState<Account | null>(null);
@@ -47,7 +47,8 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
   return (
     <section className="surface" aria-label="Cuenta de la mesa">
       <h2>Cuenta de la mesa {account?.tableName}</h2>
-      {account && <p>Total confirmado: {money(account.total)} · Pagado: {money(account.paid)}</p>}
+      {account?.verified && <p>Total confirmado: {money(account.total)} · Pagado: {money(account.paid)}</p>}
+      {account && !account.verified && <p>El detalle de tu cuenta aparece aquí cuando el mozo confirme tu primer pedido.</p>}
       {orders.length > 0 && (
         <ul className="order-rounds">
           {orders.map(order => (
@@ -70,7 +71,7 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
             <Link href={`/carta?mesa=${encodeURIComponent(tableToken)}`}>Agregar más platos</Link>
           </Button>
         )}
-        {account?.status === "OPEN" && <Button disabled={busy} onClick={() => void action(true)}>Pedir la cuenta</Button>}
+        {account?.verified && account.status === "OPEN" && <Button disabled={busy} onClick={() => void action(true)}>Pedir la cuenta</Button>}
         {account && <Button variant="outline" disabled={busy} onClick={() => void action(false)}>Llamar al mozo</Button>}
       </div>
       {message && <p role="status">{message}</p>}

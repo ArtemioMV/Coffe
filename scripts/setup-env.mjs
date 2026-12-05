@@ -22,6 +22,7 @@ const placeholder = v => v === undefined || v.startsWith("generar-") || v.includ
 const secrets = {
   AUTH_SECRET: () => randomBytes(48).toString("hex"),
   POSTGRES_PASSWORD: () => randomBytes(24).toString("hex"),
+  POSTGRES_APP_PASSWORD: () => randomBytes(24).toString("hex"),
   SEED_PASSWORD: () => randomBytes(18).toString("base64url")
 };
 

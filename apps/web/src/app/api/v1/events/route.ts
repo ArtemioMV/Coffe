@@ -1,43 +1,80 @@
 import { db } from "@restaurant/database";
 import { currentUser } from "@/modules/identidad/service";
 import { failure, assert } from "@/lib/http";
+import { watchCatalog } from "@/lib/catalog-watch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const HEADERS = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" };
+/** Cada conexión dura como máximo 60 s; al reconectar se vuelve a validar la sesión. */
+const MAX_AGE_MS = 60_000;
+
+function startCursor(request: Request) {
+  const cursor = Number(request.headers.get("last-event-id") || new URL(request.url).searchParams.get("after") || 0);
+  return Number.isSafeInteger(cursor) && cursor > 0 ? cursor : 0;
+}
+
+/** Carta pública (anónima): sin consultas propias; recibe los cambios del vigilante compartido. */
+async function catalogStream(request: Request) {
+  const encoder = new TextEncoder();
+  const cursor = startCursor(request);
+  let close = () => {};
+  let send = (_text: string) => {};
+  // Se suscribe antes de abrir el flujo: si se alcanzó el tope, responde 503 en vez de cortar a medias.
+  const watch = await watchCatalog(sequence => send(`id: ${sequence}\ndata: {"type":"catalog.changed"}\n\n`));
+  const stream = new ReadableStream({
+    start(controller) {
+      send = (text: string) => { try { controller.enqueue(encoder.encode(text)); } catch { close(); } };
+      const heartbeat = setInterval(() => send(": heartbeat\n\n"), 20_000);
+      const limit = setTimeout(() => close(), MAX_AGE_MS);
+      close = () => { watch.stop(); clearInterval(heartbeat); clearTimeout(limit); try { controller.close(); } catch {} };
+      request.signal.addEventListener("abort", () => close(), { once: true });
+      // Si la carta cambió mientras el navegador reconectaba, se avisa de inmediato.
+      if (cursor && watch.latest > cursor) send(`id: ${watch.latest}\ndata: {"type":"catalog.changed"}\n\n`);
+      else send(`id: ${watch.latest}\n: conectado\n\n`);
+    },
+    cancel() { close(); }
+  });
+  return new Response(stream, { headers: HEADERS });
+}
+
+/** Avisos del personal: cada usuario lee sus propias notificaciones (pocas conexiones, siempre con sesión). */
+async function staffStream(request: Request, userId: string) {
+  const encoder = new TextEncoder();
+  let cursor = startCursor(request);
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const started = Date.now();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const stop = () => { stopped = true; if (timer) clearTimeout(timer); };
+      request.signal.addEventListener("abort", stop, { once: true });
+      const tick = async () => {
+        if (stopped) { try { controller.close(); } catch {} return; }
+        try {
+          if (Date.now() - started > MAX_AGE_MS) { stop(); controller.close(); return; }
+          const records = await db.notification.findMany({ where: { userId, sequence: { gt: cursor } }, orderBy: { sequence: "asc" }, take: 100 });
+          for (const record of records) {
+            cursor = record.sequence;
+            controller.enqueue(encoder.encode(`id: ${cursor}\ndata: ${JSON.stringify(record)}\n\n`));
+          }
+          controller.enqueue(encoder.encode(": heartbeat\n\n"));
+          timer = setTimeout(tick, 1500);
+        } catch { stop(); try { controller.close(); } catch {} }
+      };
+      await tick();
+    },
+    cancel() { stopped = true; if (timer) clearTimeout(timer); }
+  });
+  return new Response(stream, { headers: HEADERS });
+}
+
 export async function GET(request: Request) {
   try {
-    const publicCatalog = new URL(request.url).searchParams.get("catalog") === "1";
-    const user = publicCatalog ? { id: "public:menu" } : await currentUser();
+    if (new URL(request.url).searchParams.get("catalog") === "1") return await catalogStream(request);
+    const user = await currentUser();
     assert(user, 401, "Inicia sesión");
-    const encoder = new TextEncoder();
-    let cursor = Number(request.headers.get("last-event-id") || new URL(request.url).searchParams.get("after") || 0);
-    if (!Number.isSafeInteger(cursor) || cursor < 0) cursor = 0;
-    if (publicCatalog && !cursor) cursor = (await db.notification.aggregate({ where: { userId: "public:menu" }, _max: { sequence: true } }))._max.sequence ?? 0;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const started = Date.now();
-    const stream = new ReadableStream({
-      async start(controller) {
-        const stop = () => { stopped = true; if (timer) clearTimeout(timer); };
-        request.signal.addEventListener("abort", stop, { once: true });
-        const tick = async () => {
-          if (stopped) { try { controller.close(); } catch {} return; }
-          try {
-            // La conexión dura como máximo 60 segundos; la reconexión vuelve a validar sesión.
-            if (Date.now() - started > 60_000) { stop(); controller.close(); return; }
-            const records = await db.notification.findMany({ where: { userId: user.id, sequence: { gt: cursor } }, orderBy: { sequence: "asc" }, take: 100 });
-            for (const record of records) {
-              cursor = record.sequence;
-              controller.enqueue(encoder.encode(`id: ${cursor}\ndata: ${JSON.stringify(record)}\n\n`));
-            }
-            controller.enqueue(encoder.encode(": heartbeat\n\n"));
-            timer = setTimeout(tick, 1500);
-          } catch { stop(); try { controller.close(); } catch {} }
-        };
-        await tick();
-      },
-      cancel() { stopped = true; if (timer) clearTimeout(timer); }
-    });
-    return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive", "X-Accel-Buffering": "no" } });
+    return await staffStream(request, user.id);
   } catch (e) { return failure(e); }
 }

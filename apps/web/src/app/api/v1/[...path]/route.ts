@@ -2,14 +2,14 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { db, Prisma } from "@restaurant/database";
-import { claimInput, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
+import { claimDeadline, claimInput, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
 import { assert, body, checkOrigin, failure, HttpError, json } from "@/lib/http";
 import { origin } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { currentUser, digest, login, logout, register, requireUser, requestReset, resetPassword, updateProfile } from "@/modules/identidad/service";
 import { menu, invalidateMenu } from "@/modules/catalogo/service";
 import { accessibleOrder, changeOrder, createOrder, listPanelOrders } from "@/modules/pedidos/service";
-import { orderView } from "@/modules/pedidos/order-model";
+import { viewFor } from "@/modules/pedidos/order-model";
 import { serial } from "@/lib/transaction";
 import { closeTable, openTable, tableList } from "@/modules/mesas/service";
 import { notifications, staffIds, event } from "@/modules/notificaciones/service";
@@ -158,6 +158,15 @@ async function route(request: Request, context: Context) {
       }
       if (parts[2] === "open" && method === "POST") return json(await openTable(id, await requireUser(["ADMIN", "WAITER"])), 201);
       if (parts[2] === "close" && method === "POST") return json(await closeTable(id, await requireUser(["ADMIN", "CASHIER", "WAITER"]), z.object({ attentionId: z.cuid().optional() }).parse(await body(request)).attentionId));
+      // «Tomar pedido»: solo el mozo de la atención (o administración) recibe la carta de la mesa; el token del QR
+      // va en la redirección y no en el listado de mesas.
+      if (parts[2] === "take-order" && method === "GET") {
+        const actor = await requireUser(["ADMIN", "SUPERVISOR", "WAITER"]);
+        const table = await db.diningTable.findUnique({ where: { id }, include: { attentions: { where: { closedAt: null }, select: { waiterId: true } } } });
+        const attention = table?.attentions[0];
+        assert(table?.active && attention && (actor.role !== "WAITER" || attention.waiterId === actor.id), 404, "Mesa no encontrada");
+        return new Response(null, { status: 303, headers: { Location: `/carta?mesa=${encodeURIComponent(table.qrToken)}`, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+      }
       if (parts[2] === "qr" && method === "GET") {
         await requireUser(["ADMIN", "WAITER"]);
         const table = await db.diningTable.findUniqueOrThrow({ where: { id } });
@@ -209,11 +218,11 @@ async function route(request: Request, context: Context) {
     if (path === "orders" && method === "GET") {
       const actor = await requireUser();
       const orders = await listPanelOrders(actor);
-      return json({ orders: orders.map(o => orderView(o, actor.role !== "CUSTOMER")) });
+      return json({ orders: orders.map(o => viewFor(o, actor, actor.role !== "CUSTOMER")) });
     }
     if (parts[0] === "orders" && parts[1]) {
       const id = z.cuid().parse(parts[1]);
-      if (parts.length === 2 && method === "GET") return json({ order: orderView(await accessibleOrder(id, await currentUser(), token(request))) });
+      if (parts.length === 2 && method === "GET") { const actor = await currentUser(); return json({ order: viewFor(await accessibleOrder(id, actor, token(request)), actor, false) }); }
       if (parts[2] === "edit" && method === "POST") return json({ order: await editPendingOrder(id, await body(request), await requireUser(["ADMIN", "WAITER"])) });
       if (parts[2] === "transition" && method === "POST") {
         const actor = await requireUser(["ADMIN", "WAITER", "KITCHEN"]);
@@ -309,11 +318,15 @@ async function route(request: Request, context: Context) {
     }
     if (path === "feedback" && method === "GET") {
       await requireUser(["ADMIN"]);
-      const [claims, suggestions, ratings] = await Promise.all([
-        db.claim.findMany({ orderBy: { createdAt: "desc" }, take: 100, omit: { accessHash: true } }),
+      // Hojas sin responder: TODAS, la más antigua (la que vence antes) primero; nunca se pierden detrás de un tope.
+      // Respondidas: las 100 más recientes. Cada hoja lleva su vencimiento (15 días hábiles).
+      const [pending, answered, suggestions, ratings] = await Promise.all([
+        db.claim.findMany({ where: { respondedAt: null }, orderBy: { createdAt: "asc" }, omit: { accessHash: true } }),
+        db.claim.findMany({ where: { respondedAt: { not: null } }, orderBy: { createdAt: "desc" }, take: 100, omit: { accessHash: true } }),
         db.suggestion.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
         db.rating.findMany({ orderBy: { createdAt: "desc" }, take: 100 })
       ]);
+      const claims = [...pending, ...answered].map(claim => ({ ...claim, deadline: claimDeadline(claim.createdAt) }));
       return json({ claims, suggestions, ratings });
     }
     if (parts[0] === "claims" && parts[1] && method === "PATCH") {

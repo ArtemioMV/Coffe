@@ -74,8 +74,14 @@ export function Menu({ tableToken }: { tableToken: string }) {
     try {
       let accountSession: string | undefined;
       if (!staff) {
-        const session = await mutation<{ token: string }>(`public/table-session/${encodeURIComponent(tableToken)}`, {}, "POST", { "Idempotency-Key": `${cart.idempotencyKey.current}_session` });
-        accountSession = session.token;
+        // Misma sesión que la de la cuenta mostrada en la carta: cuando el mozo confirme este pedido, esa sesión
+        // queda verificada y el cliente ve su cuenta. Solo se crea una nueva si no había.
+        accountSession = sessionStorage.getItem(`table-account:${tableToken}`) ?? undefined;
+        if (!accountSession) {
+          const session = await mutation<{ token: string }>(`public/table-session/${encodeURIComponent(tableToken)}`, {}, "POST", { "Idempotency-Key": `${cart.idempotencyKey.current}_session` });
+          accountSession = session.token;
+          sessionStorage.setItem(`table-account:${tableToken}`, accountSession);
+        }
       }
       const result = await mutation<{ order: { id: string }; token: string }>(
         "orders",

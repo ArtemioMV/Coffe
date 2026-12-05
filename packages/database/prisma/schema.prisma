@@ -155,7 +155,11 @@ model GuestSession {
   tokenHash String @unique
   attentionId String
   expiresAt DateTime @db.Timestamptz(3)
+  /// Se marca cuando el personal confirma un pedido enviado desde esta sesión: prueba que el cliente está en
+  /// la mesa. Sin ella, un QR copiado solo sirve para enviar pedidos que el mozo debe confirmar.
+  verifiedAt DateTime? @db.Timestamptz(3)
   attention Attention @relation(fields: [attentionId], references: [id])
+  orders Order[]
   @@index([attentionId])
 }
 
@@ -180,7 +184,10 @@ model Order {
   requestHash     String
   createdAt       DateTime    @default(now()) @db.Timestamptz(3)
   acknowledgedAt  DateTime?   @db.Timestamptz(3)
+  /// Sesión QR desde la que el cliente envió la comanda (vacía si la tomó el personal).
+  guestSessionId  String?
   attention       Attention?  @relation(fields: [attentionId], references: [id])
+  guestSession    GuestSession? @relation(fields: [guestSessionId], references: [id], onDelete: SetNull)
   parent          Order?      @relation("OrderRounds", fields: [parentId], references: [id])
   rounds          Order[]     @relation("OrderRounds")
   customer        User?       @relation("CustomerOrders", fields: [customerId], references: [id])
@@ -194,6 +201,7 @@ model Order {
   @@index([createdAt])
   @@index([attentionId])
   @@index([parentId])
+  @@index([guestSessionId])
 }
 
 model OrderItem {

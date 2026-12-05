@@ -8,6 +8,7 @@ include /etc/nginx/snippets/http.conf;
 server {
     listen 80;
     server_name ${RESTAURANT_DOMAIN};
+    access_log /var/log/nginx/access.log restaurant;
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -21,6 +22,7 @@ server {
 server {
     listen 80 default_server;
     server_name _;
+    access_log /var/log/nginx/access.log restaurant;
     location = /nginx-health { access_log off; default_type text/plain; return 200 "ok\n"; }
     location / { return 444; }
 }

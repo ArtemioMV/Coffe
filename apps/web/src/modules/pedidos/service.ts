@@ -1,6 +1,6 @@
 import { serial } from "@/lib/transaction";
 import type { Actor } from "@/lib/actor";
-import { orderInclude, orderView, BILLABLE, paidCents, orderLabel } from "./order-model";
+import { orderInclude, orderView, viewFor, paidCents, orderLabel } from "./order-model";
 import { createHmac } from "node:crypto";
 import { db, Prisma, OrderStatus } from "@restaurant/database";
 import { orderInput, nextStatus, cents, decimal } from "@restaurant/contracts";
@@ -82,11 +82,14 @@ export async function createOrder(input: unknown, key: string | null, customerId
     assert(table?.active, 404, "Esta mesa no está disponible");
     const attention = await tx.attention.findFirst({ where: { tableId: table.id, closedAt: null } });
     assert(attention, 409, "Pide al mozo que abra la atención de tu mesa");
-    if (data.accountSession) assert((await guestSession(tx, data.accountSession)).attentionId === attention.id, 409, "La sesión corresponde a otra atención. Escanea el QR nuevamente.");
+    const session = data.accountSession ? await guestSession(tx, data.accountSession) : null;
+    if (session) assert(session.attentionId === attention.id, 409, "La sesión corresponde a otra atención. Escanea el QR nuevamente.");
     assert(attention.status === "OPEN", 409, "La cuenta está bloqueada. Pide al mozo que la reabra antes de agregar platos.");
     if (taker?.role === "WAITER") assert(attention.waiterId === taker.id, 403, "Esta mesa la atiende otro mozo");
     const staff = taker && ["ADMIN", "SUPERVISOR", "WAITER"].includes(taker.role) ? taker : null;
-    const trusted = !staff && data.accountSession && (await settings(tx)).data.autoValidateTrusted && Boolean(await tx.order.findFirst({ where: { attentionId: attention.id, status: { in: BILLABLE } } }));
+    // Autovalidación: solo para una sesión que el personal ya verificó (le confirmó un pedido). Antes bastaba con que
+    // la mesa tuviera alguna comanda confirmada, así que un QR copiado podía mandar pedidos directo a cocina.
+    const trusted = !staff && Boolean(session?.verifiedAt) && (await settings(tx)).data.autoValidateTrusted;
     const confirmed = Boolean(staff || trusted);
     const ids = data.items.map(i => i.productId);
     assert(new Set(ids).size === ids.length, 422, "Agrupa las cantidades de cada plato");
@@ -96,7 +99,7 @@ export async function createOrder(input: unknown, key: string | null, customerId
       ? { actorId: staff?.id, status: "PENDING", reason: staff ? "Pedido tomado por el mozo; enviado a cocina" : "Autovalidación configurada para esta visita" }
       : { status: "AWAITING_WAITER", reason: "Pedido por QR; pendiente de confirmación" };
     const account = await openAccount(tx, attention.id);
-    const order = await tx.order.create({ data: { attentionId: attention.id, mode: table.type === "DELIVERY" ? "delivery" : table.type === "PARA_LLEVAR" ? "recojo" : "mesa", parentId: account?.root.id, round: account?.round ?? 1, customerId, guestName: data.guestName, notes: data.notes, total: decimal(total), idempotencyKey: key, requestHash, trackingHash: digest(token), status: confirmed ? "PENDING" : "AWAITING_WAITER", items: { create: items.map(item => ({ ...item, status: confirmed ? "PENDING" : "AWAITING_WAITER" })) }, history: { create: history } }, include: orderInclude });
+    const order = await tx.order.create({ data: { attentionId: attention.id, guestSessionId: session?.id, mode: table.type === "DELIVERY" ? "delivery" : table.type === "PARA_LLEVAR" ? "recojo" : "mesa", parentId: account?.root.id, round: account?.round ?? 1, customerId, guestName: data.guestName, notes: data.notes, total: decimal(total), idempotencyKey: key, requestHash, trackingHash: digest(token), status: confirmed ? "PENDING" : "AWAITING_WAITER", items: { create: items.map(item => ({ ...item, status: confirmed ? "PENDING" : "AWAITING_WAITER" })) }, history: { create: history } }, include: orderInclude });
     await tx.auditLog.create({ data: { actorId: staff?.id ?? customerId ?? "guest", action: "order.create", resource: order.id } });
     if (confirmed) {
       await consumeStock(tx, order, staff?.id ?? "system");
@@ -152,6 +155,8 @@ export async function changeOrder(id: string, action: string, version: number, r
     if (action === "cancel") assert(new Set(order.items.map(i => i.status)).size === 1, 409, "Anula los platos individualmente cuando tienen estados distintos");
     // El consumo se descuenta al confirmar, nunca al enviar una solicitud por QR.
     if (action === "confirm") await consumeStock(tx, order, actor.id);
+    // El personal confirmó un pedido de esta sesión QR: el cliente está en la mesa. Desde ahora ve su cuenta y puede pedirla.
+    if (action === "confirm" && order.guestSessionId) await tx.guestSession.updateMany({ where: { id: order.guestSessionId, verifiedAt: null }, data: { verifiedAt: new Date() } });
     // Antes de comenzar la preparación se pueden devolver los insumos reservados (en orden determinista por insumo).
     if (action === "cancel" && order.status === "PENDING") {
       const movements = await tx.stockMovement.findMany({ where: { orderId: id, kind: "CONSUMO" }, orderBy: { ingredientId: "asc" } });
@@ -183,6 +188,6 @@ export async function changeOrder(id: string, action: string, version: number, r
     if (["acknowledge", "deliver", "reject", "cancel"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
     await refreshAccountCharges(tx, order.attentionId);
     const fresh = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
-    return orderView(fresh, true);
+    return viewFor(fresh, actor);
   });
 }

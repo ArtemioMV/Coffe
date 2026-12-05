@@ -225,7 +225,8 @@ function TableActions({ table, user, run, busy, onQr, resolved }: {
       )}
       {canServe && attention && own && attention.status === "OPEN" && (
         <Button asChild className="capsule button-primary">
-          <Link href={`/carta?mesa=${table.qrToken}`}>Tomar pedido</Link>
+          {/* Enlace normal (no <Link>): el servidor valida la mesa y redirige a la carta con su QR. */}
+          <a href={`/api/v1/tables/${table.id}/take-order`}>Tomar pedido</a>
         </Button>
       )}
       {attention && own && canServe && ["OPEN", "BILL_REQUESTED"].includes(attention.status) && (

@@ -13,7 +13,10 @@
 # Nunca usar `down -v`: borra la base y la cola.
 name: restaurante-next
 
+# Cuenta de migraciones (dueña del esquema): solo la usan migrate y backup.
 x-database-url: &database-url "postgresql://${POSTGRES_USER:-restaurant}:${POSTGRES_PASSWORD:?Ejecuta npm run env:setup}@postgres:5432/${POSTGRES_DB:-restaurant}?schema=public"
+# Rol de ejecución de web y worker: lee y escribe filas; no cambia el esquema ni borra la auditoría.
+x-app-database-url: &app-database-url "postgresql://${POSTGRES_APP_USER:-restaurant_app}:${POSTGRES_APP_PASSWORD:?Ejecuta npm run env:setup}@postgres:5432/${POSTGRES_DB:-restaurant}?schema=public"
 
 # Registros con rotación: como máximo 5 archivos de 10 MB por servicio (docker compose logs los sigue mostrando).
 x-logging: &logging
@@ -106,14 +109,17 @@ services:
       migrate: { condition: service_completed_successfully }
 
   # Aplica migraciones pendientes una vez y termina. La web y el worker esperan a que acabe bien.
+  # Después crea/actualiza el rol de ejecución (packages/database/scripts/app-role.mjs).
   migrate:
     <<: *node-hardening
     mem_limit: 512m
     build: { <<: *app-build, target: ops }
     image: restaurante-next/ops:local
-    command: ["npx", "prisma", "migrate", "deploy", "--schema", "packages/database/prisma/schema.prisma"]
+    command: ["sh", "-c", "npx prisma migrate deploy --schema packages/database/prisma/schema.prisma && node packages/database/scripts/app-role.mjs"]
     environment:
       DATABASE_URL: *database-url
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-restaurant_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Ejecuta npm run env:setup}
     networks: [datos]
     depends_on:
       postgres: { condition: service_healthy }
@@ -126,7 +132,7 @@ services:
     image: restaurante-next/web:local
     restart: unless-stopped
     environment:
-      DATABASE_URL: *database-url
+      DATABASE_URL: *app-database-url
       REDIS_CACHE_URL: redis://redis-cache:6379
       REDIS_QUEUE_URL: redis://redis-queue:6379
       # Debe coincidir con la dirección que escribe el navegador (Nginx), o los formularios se rechazan.
@@ -162,7 +168,7 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment:
-      DATABASE_URL: *database-url
+      DATABASE_URL: *app-database-url
       REDIS_QUEUE_URL: redis://redis-queue:6379
       APP_ORIGIN: ${STACK_ORIGIN:-http://localhost:8080}
       AUTH_SECRET: ${AUTH_SECRET:?Ejecuta npm run env:setup}

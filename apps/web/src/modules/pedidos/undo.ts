@@ -1,6 +1,6 @@
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { orderInclude, orderView } from "@/modules/pedidos/order-model";
+import { orderInclude, viewFor } from "@/modules/pedidos/order-model";
 import { type Actor } from "@/lib/actor";
 import { deriveOrderStatus } from "./items";
 import { event, staffIds } from "@/modules/notificaciones/service";
@@ -20,6 +20,6 @@ export async function undoItem(id: string, version: number, actor: Actor) {
     await tx.auditLog.create({ data: { actorId: actor.id, action: "item.undo", resource: id } });
     await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
     await event(tx, "order.item.corrected", item.orderId, `${item.name}: cocina corrigió el marcado`, [item.order.attention?.waiterId, ...await staffIds(tx, ["ADMIN"])].filter((u): u is string => Boolean(u) && u !== actor.id));
-    return orderView(await tx.order.findUniqueOrThrow({ where: { id: item.orderId }, include: orderInclude }), true);
+    return viewFor(await tx.order.findUniqueOrThrow({ where: { id: item.orderId }, include: orderInclude }), actor);
   });
 }
