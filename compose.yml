@@ -15,6 +15,21 @@ name: restaurante-next
 
 x-database-url: &database-url "postgresql://${POSTGRES_USER:-restaurant}:${POSTGRES_PASSWORD:?Ejecuta npm run env:setup}@postgres:5432/${POSTGRES_DB:-restaurant}?schema=public"
 
+# Registros con rotación: como máximo 5 archivos de 10 MB por servicio (docker compose logs los sigue mostrando).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+# Endurecimiento común: ningún proceso puede ganar privilegios nuevos (setuid) dentro del contenedor.
+x-hardening: &hardening
+  logging: *logging
+  security_opt: ["no-new-privileges:true"]
+
+# Contenedores de Node: corren como usuario `node` y no necesitan ninguna capacidad de Linux.
+x-node-hardening: &node-hardening
+  <<: *hardening
+  cap_drop: [ALL]
+
 x-app-build: &app-build
   context: .
   args:
@@ -25,6 +40,8 @@ x-app-build: &app-build
 
 services:
   postgres:
+    <<: *hardening
+    mem_limit: 1g
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -42,6 +59,8 @@ services:
 
   # Caché de carta y límites de intentos: puede perder datos (expulsión LRU).
   redis-cache:
+    <<: *hardening
+    mem_limit: 192m
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
@@ -54,6 +73,8 @@ services:
 
   # Cola del worker: persistente y sin expulsión.
   redis-queue:
+    <<: *hardening
+    mem_limit: 256m
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
@@ -67,6 +88,8 @@ services:
       retries: 30
 
   backup:
+    <<: *hardening
+    mem_limit: 256m
     image: postgres:17-alpine
     restart: unless-stopped
     entrypoint: ["sh", "/scripts/backup-db.sh"]
@@ -84,6 +107,8 @@ services:
 
   # Aplica migraciones pendientes una vez y termina. La web y el worker esperan a que acabe bien.
   migrate:
+    <<: *node-hardening
+    mem_limit: 512m
     build: { <<: *app-build, target: ops }
     image: restaurante-next/ops:local
     command: ["npx", "prisma", "migrate", "deploy", "--schema", "packages/database/prisma/schema.prisma"]
@@ -95,6 +120,8 @@ services:
     restart: "no"
 
   web:
+    <<: *node-hardening
+    mem_limit: 1g
     build: { <<: *app-build, target: web }
     image: restaurante-next/web:local
     restart: unless-stopped
@@ -113,20 +140,23 @@ services:
       BUSINESS_ADDRESS: ${BUSINESS_ADDRESS:-}
       GOOGLE_PLACES_PLACE_ID: ${GOOGLE_PLACES_PLACE_ID:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      # La web solo necesita saber si cada integración está configurada: recibe «configurado» en lugar del token,
+      # que solo llega al worker (quien envía). Lo mismo con las claves SUNAT.
       INVOICE_ENDPOINT: ${INVOICE_ENDPOINT:-}
-      INVOICE_API_TOKEN: ${INVOICE_API_TOKEN:-}
-      # Solo para saber si la facturación directa está configurada: las claves SUNAT viven en el worker.
+      INVOICE_API_TOKEN: ${INVOICE_API_TOKEN:+configurado}
       SUNAT_ENV: ${SUNAT_ENV:-beta}
       SUNAT_SOL_USER: ${SUNAT_SOL_USER:-}
       SUNAT_CERT_PATH: ${SUNAT_CERT_PATH:+/run/sunat/certificado.pfx}
       PRINT_BRIDGE_URL: ${PRINT_BRIDGE_URL:-}
-      PRINT_BRIDGE_TOKEN: ${PRINT_BRIDGE_TOKEN:-}
+      PRINT_BRIDGE_TOKEN: ${PRINT_BRIDGE_TOKEN:+configurado}
     networks: [borde, datos, salida]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis-cache: { condition: service_healthy }
 
   worker:
+    <<: *node-hardening
+    mem_limit: 512m
     # Misma imagen que construye «migrate» (no se construye dos veces).
     image: restaurante-next/ops:local
     pull_policy: never
@@ -165,10 +195,15 @@ services:
       redis-queue: { condition: service_healthy }
 
   nginx:
+    <<: *hardening
+    mem_limit: 128m
     image: nginx:1.27-alpine
     restart: unless-stopped
     volumes:
       - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infra/nginx/snippets:/etc/nginx/snippets:ro
+      # Desafío de Let's Encrypt (vacío hasta pedir el certificado).
+      - ./infra/acme:/var/www/certbot:ro
     # Único puerto publicado. Por defecto solo en este equipo; para celulares del local usar HTTP_BIND=0.0.0.0
     # y STACK_ORIGIN=http://<IP-del-equipo>:<puerto>.
     ports:

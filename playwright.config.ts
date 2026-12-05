@@ -2,7 +2,8 @@ import { defineConfig } from "@playwright/test";
 import "dotenv/config";
 import { resolve } from "node:path";
 
-process.env.PLAYWRIGHT_BROWSERS_PATH ||= resolve(".cache/playwright");
+// Los navegadores se usan desde la caché estándar de Playwright (%LOCALAPPDATA%\ms-playwright),
+// compartida con otros proyectos; si faltan: npx playwright install chromium.
 
 const baseURL = process.env.APP_ORIGIN || "http://localhost:3000";
 if (!["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname)) throw new Error("E2E solo permitido sobre origen local de desarrollo");

@@ -1,10 +1,15 @@
-# Activar solo con dominio y certificados reales: ver docs/OPERACION_COMPLETA.md.
+# HTTPS con Let's Encrypt. Activar solo con un dominio real que apunte a este servidor y su certificado ya emitido:
+# pasos en docs/OPERACION_COMPLETA.md («Publicar con dominio y HTTPS»).
+#   docker compose -f compose.yml -f compose.tls.yml up -d
 services:
   nginx:
     environment:
-      RESTAURANT_DOMAIN: ${RESTAURANT_DOMAIN:?Configura el dominio real}
+      RESTAURANT_DOMAIN: ${RESTAURANT_DOMAIN:?Configura RESTAURANT_DOMAIN con el dominio real}
     ports:
       - "${HTTP_BIND:-127.0.0.1}:443:443"
     volumes: !override
       - ./infra/nginx/tls.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./infra/certs:/etc/nginx/certs:ro
+      - ./infra/nginx/snippets:/etc/nginx/snippets:ro
+      - ./infra/acme:/var/www/certbot:ro
+      # Estructura de certbot: live/<dominio>/fullchain.pem y privkey.pem (enlaces a archive/).
+      - ./infra/letsencrypt:/etc/letsencrypt:ro

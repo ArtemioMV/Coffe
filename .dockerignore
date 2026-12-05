@@ -4,6 +4,15 @@
 !.env.example
 backups
 .cache
+# Certificados y claves: el .pfx de SUNAT y los de HTTPS se montan al ejecutar, nunca se copian a la imagen.
+infra/sunat
+infra/certs
+infra/letsencrypt
+infra/acme
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
 
 # Se reconstruyen dentro de la imagen.
 node_modules

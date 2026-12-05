@@ -46,7 +46,11 @@ apps/web/next-env.d.ts
 apps/web/public/uploads/
 # Certificados y claves privadas de HTTPS (compose.tls.yml): nunca en git
 infra/certs/
+infra/letsencrypt/
+infra/acme/
 certs/
+*.pem
+*.key
 # Certificado digital SUNAT (montado en el worker): solo se versiona el LEEME
 infra/sunat/*
 !infra/sunat/LEEME.md

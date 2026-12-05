@@ -18,6 +18,50 @@ Configuración y personal → Diagnóstico muestra salud y eventos pendientes si
 
 - **Proveedor fiscal:** `INVOICE_ENDPOINT` HTTPS y `INVOICE_API_TOKEN`, datos reales del emisor y series. El worker envía un snapshot de documento y una clave idempotente estable; exige `ISSUED` con `providerReference` o `REJECTED`. El proveedor debe implementar ese contrato y validarse antes de emitir en producción. El ticket interno no es boleta ni factura.
 - **Impresora TCP ESC/POS:** `node scripts/print-bridge.mjs` en el equipo conectado a la impresora, con `PRINT_BRIDGE_TOKEN`, `PRINTER_HOST` y `PRINTER_PORT` (9100 por defecto). Web/worker usan `PRINT_BRIDGE_URL` y el mismo token. La URL debe ser alcanzable desde sus contenedores; el agente se liga a 127.0.0.1 por defecto. Su aceptación no prueba que haya papel o salida física.
-- **HTTPS:** definir `RESTAURANT_DOMAIN`, certificado en `infra/certs/fullchain.pem`, clave en `infra/certs/privkey.pem` y `STACK_ORIGIN` HTTPS. Ejecutar Compose con `compose.yml` y `compose.tls.yml`; comprobar certificado, origen, redirección, SSE y CSP. No publicar con certificados de prueba.
+- **HTTPS:** ver «Publicar con dominio y HTTPS» abajo.
+
+## Nginx
+
+Configuración en `infra/nginx/`:
+
+| Archivo | Uso |
+|---|---|
+| `default.conf` | Modo HTTP (local o red del restaurante). |
+| `tls.conf.template` | Modo HTTPS; la imagen reemplaza `${RESTAURANT_DOMAIN}` al arrancar. |
+| `snippets/http.conf` | Límites por IP (API 20/s, ingreso 10/min), cuerpo máximo 32 KB, tiempos de espera, gzip. |
+| `snippets/routes.conf` | Rutas: SSE sin buffer, bloqueo de archivos ocultos y claves, caché de `/brand/`. |
+| `snippets/security-headers.conf` | CSP. Si se agrega un servicio externo (otro mapa, otra red social), añadirlo aquí. |
+
+Validar después de cualquier cambio: `node scripts/stack.mjs nginx-test` (o `nginx-test --tls`).
+
+Registros: Docker rota los de cada contenedor (5 × 10 MB). Verlos con `npm run stack:logs` o `docker compose logs nginx`.
+
+## Publicar con dominio y HTTPS
+
+Requisitos: dominio propio con registro DNS `A` apuntando a la IP pública del servidor, y puertos 80 y 443 abiertos hacia él.
+
+1. En `.env`:
+   - `RESTAURANT_DOMAIN=<tu dominio>`;
+   - `STACK_ORIGIN=https://<tu dominio>` (con `https`, la cookie de sesión pasa a ser `Secure`);
+   - `HTTP_BIND=0.0.0.0` y `HTTP_PORT=80`.
+2. Levantar en HTTP: `npm run stack:up`. Comprobar que `http://<tu dominio>/nginx-health` responde `ok` desde fuera.
+3. Pedir el certificado (Let's Encrypt, método webroot), una sola vez, con tu correo para avisos de vencimiento:
+
+   ```powershell
+   docker run --rm -v ./infra/acme:/var/www/certbot -v ./infra/letsencrypt:/etc/letsencrypt certbot/certbot certonly --webroot -w /var/www/certbot -d <tu dominio> --email <tu correo> --agree-tos --no-eff-email
+   ```
+
+4. Pasar a HTTPS: `node scripts/stack.mjs nginx-test --tls` y luego `node scripts/stack.mjs up --tls`.
+5. Comprobar:
+   - `http://` redirige a `https://`;
+   - el candado del navegador;
+   - inicio de sesión;
+   - avisos en vivo (SSE) en el panel;
+   - la consola del navegador sin bloqueos de CSP.
+6. Renovación: el certificado dura 90 días. Programar (Programador de tareas de Windows o cron) cada semana:
+   - `docker run --rm -v ./infra/acme:/var/www/certbot -v ./infra/letsencrypt:/etc/letsencrypt certbot/certbot renew --webroot -w /var/www/certbot`;
+   - después, `docker compose -f compose.yml -f compose.tls.yml exec nginx nginx -s reload`.
+
+HSTS se envía sin `includeSubDomains` ni `preload`: activarlos solo cuando todos los subdominios tengan HTTPS. `infra/letsencrypt/` y `infra/acme/` están fuera de git y de las imágenes. No publicar con certificados autofirmados.
 
 Estas variables se documentan en `.env.example`; no se muestran credenciales en logs ni se agregan secretos al repositorio.

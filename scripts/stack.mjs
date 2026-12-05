@@ -3,16 +3,20 @@
 //   node scripts/stack.mjs infra   → solo PostgreSQL y Redis en 127.0.0.1 para `npm run dev`
 //   node scripts/stack.mjs down    → detiene y quita contenedores (conserva volúmenes; nunca usa -v)
 //   node scripts/stack.mjs ps | logs
+//   node scripts/stack.mjs nginx-test → valida la configuración de Nginx sin tocar la pila en marcha
+// Con --tls se agrega compose.tls.yml (HTTPS; requiere RESTAURANT_DOMAIN y certificado, ver docs/OPERACION_COMPLETA.md).
 import { spawnSync } from "node:child_process";
 
-const base = ["compose", "-f", "compose.yml"];
-const dev = [...base, "-f", "compose.dev.yml"];
+const tls = process.argv.includes("--tls");
+const base = ["compose", "-f", "compose.yml", ...(tls ? ["-f", "compose.tls.yml"] : [])];
+const dev = ["compose", "-f", "compose.yml", "-f", "compose.dev.yml"];
 const commands = {
   up: [...base, "up", "-d", "--build", "--wait"],
   infra: [...dev, "up", "-d", "--wait", "postgres", "redis-cache", "redis-queue"],
   down: [...base, "down"],
   ps: [...base, "ps"],
-  logs: [...base, "logs", "--tail", "100", "-f", "web", "worker", "nginx"]
+  logs: [...base, "logs", "--tail", "100", "-f", "web", "worker", "nginx"],
+  "nginx-test": [...base, "run", "--rm", "--no-deps", "nginx", "nginx", "-t"]
 };
 
 const name = process.argv[2];

@@ -51,7 +51,12 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
 CMD ["node", "apps/web/server.js"]
 
 # --- Operación: worker y migraciones ---
-FROM build AS ops
+# Parte de las dependencias, no de la compilación: no lleva Next.js compilado ni el código de la web.
+FROM deps AS ops
+COPY tsconfig.base.json ./
+COPY packages packages
+COPY apps/worker apps/worker
+RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 ENV NODE_ENV=production
 USER node
 CMD ["npx", "tsx", "apps/worker/src/index.ts"]
