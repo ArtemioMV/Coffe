@@ -92,6 +92,40 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-05 · Claude Code: pase de producción (SUNAT, seguridad, Nginx, Docker, limpieza)
+
+- **SUNAT.** Resuelve los pendientes 1 y 5 de la entrada siguiente. Detalle en `docs/FACTURACION_SUNAT.md` (secciones 4–8).
+  - Motor `apps/worker/src/sunat/process.ts`: sin respuesta, el documento queda `UNKNOWN` (nunca `REJECTED`); consulta el CDR o reenvía el mismo XML; `1033` tras un envío nuestro cuenta como aceptado.
+  - Bloqueo de 120 s por documento, reintentos con espera creciente y ambiente (`beta`/`prod`) guardado en cada documento.
+  - Nota de crédito `07`: Caja → Anular, solo ADMIN.
+  - Propina fuera del comprobante; cargo por servicio como cargo no afecto (código 46).
+  - Migraciones `202612050003` y `202612050004`. Prueba real en beta: `npx tsx scripts/sunat-beta.mts` (4/4 aceptados).
+- **Seguridad.**
+  - PIN: 5 fallos seguidos lo bloquean 15 min por cuenta; ADMIN no puede usar PIN (migración `202612050005`, prueba `tests/integration/pin.test.ts`).
+  - `.dockerignore` excluía `.env`, pero no `infra/sunat/` ni claves: el `.pfx` habría entrado en las imágenes. Corregido.
+  - La web recibe «configurado» en vez de `INVOICE_API_TOKEN`/`PRINT_BRIDGE_TOKEN`.
+  - `node scripts/secret-scan.mjs` (o `--history`) busca secretos sin imprimirlos; árbol e historial limpios.
+  - Para probar servicios que llaman a `session()` hace falta `vi.doMock("next/headers")` antes del `import()` dinámico (`vi.mock` no surte efecto con el pool `vmForks`).
+- **Nginx** (`infra/nginx/`): fragmentos compartidos en `snippets/` y plantilla TLS lista sin dominio.
+  - CSP en `snippets/security-headers.conf`: **todo servicio externo nuevo** (iframe, imagen, script) se agrega ahí.
+  - Validar con `node scripts/stack.mjs nginx-test`. Pasos de dominio y Let's Encrypt en `docs/OPERACION_COMPLETA.md`.
+- **Docker.**
+  - Rotación de logs, `no-new-privileges`, `cap_drop: ALL` en Node y límites de memoria.
+  - Imagen `ops` sin la compilación de Next (1,86 → 1,53 GB).
+  - Respaldo previo `backups/restaurant-antes-endurecimiento-20261205.dump`, restaurado con éxito en una base aislada (`scripts/restore-check.sh`).
+- **Limpieza.** `.cache` pasó de 1,8 GB a 68 MB:
+  - se borró la caché npm y la copia duplicada de los navegadores de Playwright, que ahora usa `%LOCALAPPDATA%\ms-playwright`;
+  - se borraron capturas y logs;
+  - se borraron `apps/web/.next` (518 MB, regenerable).
+  - Se conserva `.cache/postgres` (base local).
+- **Verificación:** `typecheck` OK; 359 unitarias; 77 de integración; E2E 14/14; pila Docker sana; 390 px sin desborde; sin bloqueos de CSP.
+- **Pendiente (depende del usuario):**
+  - confirmar si el RUC está obligado a OSE;
+  - certificado digital y usuario SOL reales;
+  - dominio;
+  - autorización antes de `SUNAT_ENV=prod`;
+  - política de retención de respaldos (hoy se guardan todos).
+
 ### 2026-12-05 · Claude Code: revisión del barrido de Gemini (4 errores corregidos)
 
 - **PATCH reponía valores por defecto (Zod 4).** `schema.partial()` aplica igual los `.default()`. Por eso editar solo la descripción de un plato lo volvía «Disponible» y le borraba foto y alérgenos; con las mesas, editar los asientos reactivaba una mesa desactivada.
@@ -107,7 +141,7 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - **E2E ajustadas al diseño de Gemini:** el fondo usa `var(--canvas)`, no hay `.woven-divider`, y `catalogo-edicion` recarga la vista de Carta.
 - **Verificación:**
   - `typecheck` OK; 355 unitarias; 65 de integración; E2E 14/14.
-  - Vitest sigue necesitando `--pool=vmThreads` (unitarias) y `--pool=vmForks` (integración); `npm test` a secas falla antes de ejecutar.
+  - Vitest necesita los pools `vmThreads` (unitarias) y `vmForks` (integración); ya están fijados en `vitest.config.mts` y `vitest.integration.config.mts`, así que `npm test` funciona sin opciones.
 - **Ojo al desarrollar.** No redirijas la salida de `npm run dev` a un archivo dentro del repositorio (p. ej. `.cache/dev.log`). Turbopack vigila la raíz del monorepo: cada línea escrita lo hace recompilar y recargar la página, unas 110 veces en 15 s. Guarda los logs fuera del repo.
 - **Base local:** si `/business` responde 503 con `PrismaClientKnownRequestError`, faltan migraciones. Ejecuta `npm run db:deploy`.
 - **Libro de Reclamaciones:** los dos títulos de sección del formulario usan ahora la misma clase `.form-section-title`.

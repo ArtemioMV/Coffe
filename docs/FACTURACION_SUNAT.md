@@ -2,7 +2,7 @@
 
 El sistema emite **Boletas de Venta (`03`)** y **Facturas (`01`)** al contado **directamente a los servidores SOAP de SUNAT**, sin pagar servicios ni intermediarios de terceros (PSE/OSE).
 
-> **Nota legal:** El envío directo mediante *SEE – Del Contribuyente* es válido y gratuito para la mayoría de restaurantes en Perú (MYPE, Régimen General, RMT). Solo las empresas designadas expresamente por SUNAT como obligadas a OSE (p. ej. principales contribuyentes) deben contratar un OSE.
+> **Pendiente de confirmar por el negocio (no verificado en fuentes oficiales):** el envío directo (*SEE – Del Contribuyente*) solo vale si SUNAT **no** designó al RUC como obligado a usar un OSE. Confírmalo en SOL o con tu contador antes de pasar a producción; si el RUC está obligado, este envío directo no sirve y habría que integrar un OSE. Confirma también el plazo de envío vigente para facturas y boletas.
 
 ---
 
@@ -59,35 +59,90 @@ SUNAT_DISTRICT=CAJAMARCA
 
 ---
 
-## 3. Cómo probar hoy mismo en SUNAT Beta
+## 3. Probar en SUNAT Beta
 
-SUNAT dispone del entorno gratuito **Beta** (`https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService`), que valida el XML UBL 2.1, la firma digital y devuelve un **CDR real de prueba** sin efectos tributarios:
+Beta (`https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService`) valida la estructura del XML y la firma y devuelve un CDR de prueba, sin efectos tributarios. **No comprueba** que el RUC, la serie o el cliente existan: un CDR aceptado en beta no garantiza aceptación en producción.
 
-1. Coloca `SUNAT_ENV=beta`, `SUNAT_SOL_USER=MODDATOS`, `SUNAT_SOL_PASS=moddatos`.
-2. Apunta `SUNAT_CERT_PATH` a tu `.pfx` (o a un `.pfx` de prueba autofirmado).
-3. Configura un RUC de 11 dígitos, razón social y dirección en **Panel → Gestión → Configuración y personal**, y crea las series `B001` y `F001`.
-4. Cobra una cuenta en **Panel → Caja**, pulsa **Emitir documento**, elige **Boleta** o **Factura** y confirma.
-5. El worker (`npm run worker`) procesa la cola `fiscal.issue`, firma el XML, lo envía a SUNAT Beta, guarda el CDR y actualiza el estado a **Emitido**.
-6. En **Documentos y reembolsos** verás la respuesta de SUNAT y los enlaces directos para descargar el **XML** firmado y el **CDR** oficial.
+**Prueba automática** (no toca la base ni el `.env`): `npx tsx scripts/sunat-beta.mts`.
+- Genera un certificado autofirmado desechable y usa el RUC de prueba `20000000001` con `MODDATOS`.
+- Envía cuatro casos:
+  - boleta sin cliente;
+  - boleta con DNI, cargo por servicio y propina;
+  - factura con descuento;
+  - nota de crédito de esa factura.
+- Resultado al 2026-12-05: los cuatro aceptados (CDR `0`).
 
-Para pasar a producción, cambia únicamente `SUNAT_ENV=prod`, coloca tu **Usuario SOL secundario real** y tu **Certificado Digital Tributario `.pfx` real**.
+**Desde el sistema:**
+1. `.env`:
+   - `SUNAT_ENV=beta`;
+   - `SUNAT_SOL_USER=MODDATOS` y `SUNAT_SOL_PASS=moddatos`;
+   - `SUNAT_CERT_PATH` apuntando a un `.pfx` (puede ser de prueba).
+2. **Panel → Gestión → Configuración y personal**:
+   - RUC, razón social y dirección;
+   - series `B001`, `F001` y, para notas de crédito, `BC01`/`FC01`.
+3. Cobrar una cuenta en **Caja** y emitir el documento. El worker lo firma, lo envía y guarda el CDR.
+
+Los documentos emitidos en beta quedan marcados «Prueba (beta)». Una serie usada en beta **no se puede usar en producción**: crea series nuevas al pasar a `prod`, para que la numeración real empiece limpia.
 
 ---
 
-## 4. Arquitectura implementada
+## 4. Estados del documento y conciliación
+
+| Estado | En pantalla | Qué significa |
+|---|---|---|
+| `PENDING` | Por enviar | En cola; el worker lo enviará (o reintentará con espera creciente). |
+| `UNKNOWN` | Por confirmar con SUNAT | Se envió y no llegó respuesta (corte de red o tiempo agotado). **No es un rechazo.** |
+| `ISSUED` | Aceptado por SUNAT | CDR `0` o con observaciones (`4000+`). |
+| `REJECTED` | Rechazado | SUNAT lo rechazó (`2000–3999`, o `1032`). Ese número queda usado: emitir un documento nuevo. |
+| `REVIEW` | Revisar | SUNAT dice «ya registrado» (`1033`) sin que conste un envío nuestro: revisar en SOL. |
+| `FAILED` | Falló | Error de configuración (clave SOL, certificado, perfil). Corregir y pulsar «Reintentar». |
+
+**Corte de conexión, la regla principal:** si SUNAT no responde, el documento nunca se marca como rechazado.
+1. Queda `UNKNOWN` y el worker lo vuelve a intentar cada 30 s, con espera creciente (1, 2, 4… hasta 60 min).
+2. Antes de reenviar consulta el CDR (`getStatusCdr`). Esa consulta solo existe en producción y para series `F` (facturas y sus notas).
+3. Si no hay consulta posible, reenvía **el mismo XML firmado**: misma serie, número y hash.
+4. Si SUNAT contesta `1033` («ya registrado») a un documento que ya habíamos enviado, se da por aceptado y se intenta recuperar el CDR.
+
+Más garantías:
+- **Sin duplicados:** el worker toma cada documento con un bloqueo de 120 s. Dos procesos no pueden enviarlo a la vez.
+- **Cuenta y documento:** cada cuenta tiene como máximo un documento activo. Para emitir otro, primero hay que anular el anterior con una nota de crédito.
+- **Errores transitorios** (`0100`, `0109`, `0130`, `0131`, `0133`, `0200`) y 401 intermitentes: se reintentan solos.
+- **Ambientes separados:** el documento guarda el ambiente con que se creó. Si el worker corre en otro ambiente, no lo envía y lo marca `FAILED`.
+
+## 5. Impuestos y montos
+
+- Precios con IGV incluido. El IGV se calcula sobre la venta neta: consumo menos descuento (descuento global, código `02`, reduce la base).
+- **Cargo por servicio:** cargo no afecto (catálogo 53, código `46`), suma al total pero no a la base del IGV.
+- **Propina:** no va en el comprobante; el total del documento es venta + cargo por servicio.
+
+## 6. Nota de crédito (anular un comprobante aceptado)
+
+Caja → Documentos → **Anular** (solo ADMIN, solo documentos aceptados):
+- **Serie:** de tipo «Nota de crédito», con la misma letra que el original (`B…` para boletas, `F…` para facturas).
+- **Motivo** (catálogo 09):
+  - `01` anulación de la operación;
+  - `02` anulación por error en el RUC;
+  - `06` devolución total.
+- **Detalle:** obligatorio.
+
+Se emite una sola nota por documento. La nota espera a que el original esté aceptado y queda auditada.
+
+## 7. Arquitectura
 
 | Archivo | Responsabilidad |
 |---|---|
-| `apps/worker/src/sunat/letras.ts` | Convierte importes en céntimos enteros a leyenda oficial SUNAT (catálogo 52, código `1000`). |
-| `apps/worker/src/sunat/ubl.ts` | Genera el XML **UBL 2.1** (`CustomizationID 2.0`) para Boleta (`03`) y Factura (`01`), IGV 18% incluido, forma de pago `Contado`, descuentos globales y cadena oficial de código **QR**. |
-| `apps/worker/src/sunat/sign.ts` | Lee el `.pfx` (`node-forge`), firma con **XMLDSig** (`RSA-SHA256`, `enveloped-signature`, `exc-c14n`) dentro de `ext:ExtensionContent` y extrae el `DigestValue` (`hash`). |
-| `apps/worker/src/sunat/soap.ts` | Empaqueta `{RUC}-{TIPO}-{SERIE}-{NUMERO}.zip`, arma el sobre SOAP `sendBill` con WS-Security y extrae el CDR (`ResponseCode`, `Description`, `Note`). |
-| `apps/worker/src/external.ts` | Orquesta el envío directo a SUNAT (y conserva compatibilidad con webhook externo si `SUNAT_*` está vacío). |
-| `apps/web/src/modules/caja/documents.ts` | Valida saldo neto pagado, incrementa serie, registra `IssuedDocument` y expone descarga segura de **XML** y **CDR** (`GET /api/v1/operations/documents/:id/xml|cdr`). |
+| `apps/worker/src/sunat/ubl.ts` | XML UBL 2.1: factura, boleta y nota de crédito; montos con `documentAmounts`; cadena del QR. |
+| `apps/worker/src/sunat/sign.ts` | Firma XMLDSig (`RSA-SHA256`) con el `.pfx`. |
+| `apps/worker/src/sunat/soap.ts` | ZIP, `sendBill`, `getStatusCdr`, lectura del CDR; distingue respuesta de SUNAT (`SunatFault`) de falla de red (`SunatTransportError`). |
+| `apps/worker/src/sunat/process.ts` | Motor de envío: bloqueo, reintentos, conciliación y estados. |
+| `apps/worker/src/index.ts` | Revisa la cola cada 30 s (`sunatTick`). |
+| `apps/web/src/modules/caja/documents.ts` | Emisión, nota de crédito, reintento, impresión (`/panel/documento/:id`) y descarga de XML/CDR. |
 
----
+Pruebas: `tests/unit/sunat.test.ts`, que cubre montos, XML y fallas, y `tests/integration/sunat-reconcile.test.ts`, que simula corte de red, `1033`, rechazos, 401, concurrencia y nota de crédito.
 
-## 5. Alcance actual y siguientes pasos opcionales
+## 8. No implementado (y por qué)
 
-- **Incluido:** Boleta de Venta (`03`) con DNI / Carnet de Extranjería / RUC / sin documento (`CLIENTES VARIOS`), Factura (`01`) al contado con RUC de 11 dígitos, firma digital `.pfx`, envío directo `sendBill`, almacenamiento y descarga de XML + CDR + código QR, y reintento manual ante caídas temporales de SUNAT.
-- **Siguiente fase opcional:** Si necesitas anular comprobantes ya aceptados por SUNAT tras un reembolso, se pueden añadir **Nota de Crédito (`07`)** y **Comunicación de Baja / Resumen Diario** sobre la misma base `apps/worker/src/sunat/`.
+- **Resumen diario y comunicación de baja:** las boletas se envían una por una con `sendBill`, lo que beta acepta, y la anulación se hace con nota de crédito. Agregarlos solo si SUNAT o el contador lo exigen.
+- **Nota de débito (`08`):** el restaurante no cobra recargos posteriores a la venta.
+- **Validación XSD local:** beta valida la estructura y las pruebas cubren el XML generado.
+- **Contingencia (comprobantes físicos):** si SUNAT cae, los documentos esperan en `PENDING`/`UNKNOWN` y salen solos al volver. La contingencia en papel es un procedimiento del negocio, no del sistema.
