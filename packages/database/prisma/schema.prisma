@@ -47,6 +47,9 @@ model User {
   active       Boolean  @default(true)
   points       Int      @default(0)
   pinHash      String?
+  /// Fallos de PIN seguidos y bloqueo temporal: el PIN es corto y se protege por cuenta, no solo por IP.
+  pinFailures  Int       @default(0)
+  pinLockedUntil DateTime? @db.Timestamptz(3)
   zones        ZoneAssignment[]
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   sessions     Session[]

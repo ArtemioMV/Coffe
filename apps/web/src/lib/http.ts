@@ -27,6 +27,7 @@ export function failure(error: unknown) {
     if (error.code === "P2025") return json({ error: "Registro no encontrado" }, 404);
     if (error.code === "P2034") return json({ error: "Otra operación cambió los datos. Vuelve a intentarlo." }, 409);
   }
-  console.error("api_error", error instanceof Error ? error.name : "unknown");
+  // Solo nombre y código (P2xxx): el mensaje de Prisma puede incluir valores de los datos.
+  console.error("api_error", error instanceof Error ? error.name : "unknown", error instanceof Prisma.PrismaClientKnownRequestError ? error.code : "");
   return json({ error: "No se pudo completar la operación. Revisa la conexión e inténtalo nuevamente." }, 503);
 }

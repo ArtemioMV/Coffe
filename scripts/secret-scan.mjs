@@ -10,7 +10,7 @@ const patterns = [
   ["clave de Google", /AIza[0-9A-Za-z_-]{35}/],
   ["clave AWS", /AKIA[0-9A-Z]{16}/],
   ["URL con contraseña", /[a-z]+:\/\/[^:\s/"'`]+:[^@\s"'`$]{6,}@[^\s"'`]+/i],
-  ["asignación de secreto", /\b(?:AUTH_SECRET|POSTGRES_PASSWORD|SEED_PASSWORD|SUNAT_SOL_PASS|SUNAT_CERT_PASS|SMTP_PASSWORD|INVOICE_API_TOKEN|PRINT_BRIDGE_TOKEN|GOOGLE_PLACES_API_KEY|REDIS_PASSWORD)\s*[=:]\s*["']?(?!\$\{|\?|generar|cambiar|change|randomBytes|moddatos|tu-clave|passwordb|<|\s|$|["']\s*$)[^\s"'#]{8,}/i]
+  ["asignación de secreto", /\b(?:AUTH_SECRET|POSTGRES_PASSWORD|SEED_PASSWORD|SUNAT_SOL_PASS|SUNAT_CERT_PASS|SMTP_PASSWORD|INVOICE_API_TOKEN|PRINT_BRIDGE_TOKEN|GOOGLE_PLACES_API_KEY|REDIS_PASSWORD)\s*[=:]\s*["']?(?!\$\{|\?|generar|cambiar|change|randomBytes|moddatos|tu-clave|password\b|<|\s|$|["']\s*$)[^\s"'#]{8,}/i]
 ];
 const allow = [/^\.env\.example$/, /^package-lock\.json$/, /^scripts\/secret-scan\.mjs$/];
 const history = process.argv.includes("--history");
