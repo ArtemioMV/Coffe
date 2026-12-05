@@ -1,5 +1,6 @@
 import { z } from "zod";
 export { settingsInput, type RestaurantSettings } from "./settings";
+export { claimDeadline, CLAIM_BUSINESS_DAYS } from "./claims";
 
 export const orderInput = z.object({
   accountSession: z.string().min(32).max(100).optional(),

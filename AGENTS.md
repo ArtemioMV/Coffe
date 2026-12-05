@@ -92,6 +92,36 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-05 · Claude Code: correcciones de la auditoría sobre `bc45cb7` (seguridad y funcionamiento)
+
+- **PostgreSQL con mínimo privilegio.**
+  - Web y worker usan `POSTGRES_APP_USER` (`restaurant_app`): solo filas, sin DDL, sin `_prisma_migrations`, y `AuditLog` de solo inserción.
+  - Lo crea `packages/database/scripts/app-role.mjs`, que el servicio `migrate` ejecuta tras cada migración. `POSTGRES_USER` queda para migraciones y respaldos.
+  - **Las pruebas de integración corren con ese rol** (`global-setup.ts`). Si un cambio necesita un permiso nuevo, la suite falla: hay que agregarlo en `app-role.mjs`, nunca usar la cuenta dueña.
+- **QR permanente.**
+  - `GuestSession.verifiedAt` se marca cuando el personal confirma un pedido de esa sesión (`Order.guestSessionId`, migración `202612050006`).
+  - Sin verificar, la sesión solo envía pedidos que el mozo confirma y puede llamar al mozo. No ve importes, no pide la cuenta y no se autovalida.
+  - El listado de mesas ya no trae `qrToken`. «Tomar pedido» pasa por `GET /api/v1/tables/:id/take-order`, que valida la mesa y redirige.
+  - Nginx registra la URL con el token enmascarado y sin `Referer`.
+- **Canal público de avisos.**
+  - `lib/catalog-watch.ts`: una consulta compartida cada 3 s por proceso, con tope de 400 conexiones.
+  - Nginx limita `/api/v1/events` a 60 conexiones por IP, con límite de solicitudes, en HTTP y HTTPS.
+- **Otros arreglos.**
+  - PIN: el intento se reserva de forma atómica antes de comparar (prueba con 12 intentos simultáneos).
+  - Cocina recibe `kitchenView`, sin cliente ni importes (`viewFor`).
+  - Nota de crédito: valida el ambiente antes de reservar el correlativo.
+- **Funcionamiento.**
+  - Libro de Reclamaciones: la bandeja trae **todas** las hojas pendientes y muestra el vencimiento (`claimDeadline`, 15 días hábiles). Los feriados no se descuentan: criterio conservador.
+  - El worker avisa a ADMIN a 3 días hábiles del vencimiento y al vencer.
+  - Las alertas del worker recorren por lotes con cursor y excluyen mesas cerradas.
+  - La carta del panel se refresca con el canal `catalog=1`.
+  - El worker solo envía correo al consumidor para `claim.created` y `claim.response`. Antes lo hacía para todo evento `claim.*`; los avisos internos usan `alert.*`.
+- **Pruebas en Vitest:** `vi.mock("next/headers")` no se aplica de forma estable. Para probar servicios que llaman a `session()`, simula `@/modules/identidad/service` con `vi.doMock` (ver `pin.test.ts`).
+- **Verificación:**
+  - `typecheck` OK; 362 unitarias; 89 de integración (con el rol limitado); E2E 14/14.
+  - Pila Docker sana: web y worker conectados como `restaurant_app`, token ausente del registro.
+  - Respaldo previo: `backups/restaurant-antes-rol-app-20261205.dump`.
+
 ### 2026-12-05 · Claude Code: pase de producción (SUNAT, seguridad, Nginx, Docker, limpieza)
 
 - **SUNAT.** Resuelve los pendientes 1 y 5 de la entrada siguiente. Detalle en `docs/FACTURACION_SUNAT.md` (secciones 4–8).
@@ -147,7 +177,7 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - **Libro de Reclamaciones:** los dos títulos de sección del formulario usan ahora la misma clase `.form-section-title`.
 - **Pendiente (quien lo tome, que lo anote aquí):**
   1. **SUNAT, reintentos tras un timeout.** SUNAT puede haber registrado el comprobante aunque no llegó respuesta; al reenviarlo contesta «ya registrado» (1033) y queda `REJECTED`. Consultar el CDR (`getStatusCdr`) antes de reenviar o tratar 1033 como emitido. Faltan también nota de crédito (`07`) y comunicación de baja.
-  2. **Carta del panel.** Se carga una sola vez al abrir: no se entera de platos creados por otro usuario hasta recargar. Debe refrescarse con el SSE (`catalog.changed`) igual que pedidos.
+  2. ~~**Carta del panel.**~~ Hecho: se refresca con el canal `catalog=1` (ver la entrada de la auditoría).
   3. **Permisos administrables por rol** desde el panel: hoy son fijos en `panel.tsx` y en las rutas.
   4. **Contenidos de portada administrables** (diapositivas, textos, horarios, métodos de pago) desde Configuración, sin tocar código.
   5. **Docker.** Reconstruir y probar la pila con `npm run stack:up` cuando Docker Desktop esté encendido. No se pudo hacer hoy.

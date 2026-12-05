@@ -18,9 +18,16 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
 
+  const [changed, setChanged] = useState(0);
   useEffect(() => {
     api<typeof data>("catalog").then(setData).catch(e => setError(e.message));
-  }, [refresh]);
+  }, [refresh, changed]);
+  // Cambios hechos por otro usuario (o por cocina al agotar un plato): mismo canal que la carta pública.
+  useEffect(() => {
+    const stream = new EventSource("/api/v1/events?catalog=1");
+    stream.onmessage = () => setChanged(n => n + 1);
+    return () => stream.close();
+  }, []);
 
   const term = query.trim().toLocaleLowerCase("es");
   const filtered = data.products.filter(p => !term || `${p.name} ${data.categories.find(c => c.id === p.categoryId)?.name ?? ""}`.toLocaleLowerCase("es").includes(term));

@@ -125,7 +125,7 @@ Caja → Documentos → **Anular** (solo ADMIN, solo documentos aceptados):
   - `06` devolución total.
 - **Detalle:** obligatorio.
 
-Se emite una sola nota por documento. La nota espera a que el original esté aceptado y queda auditada.
+Se emite una sola nota por documento. La nota espera a que el original esté aceptado y queda auditada. Solo se anula en el mismo ambiente en que se emitió: un comprobante de beta no se anula en producción (no tiene efecto tributario), y la validación ocurre antes de gastar el correlativo de la serie.
 
 ## 7. Arquitectura
 

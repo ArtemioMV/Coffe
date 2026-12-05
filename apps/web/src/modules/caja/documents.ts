@@ -73,9 +73,16 @@ export async function issueCreditNote(documentId: string, input: unknown, key: s
     assert(original && ["BOLETA", "FACTURA"].includes(original.type), 404, "Comprobante no encontrado");
     assert(original.status === "ISSUED", 409, "Solo se anula un comprobante aceptado por SUNAT");
     assert(!original.creditNotes.length, 409, "Este comprobante ya tiene una nota de crédito");
+    // Se valida antes de reservar el número: el worker de producción no envía documentos de beta (y viceversa),
+    // así que una nota en otro ambiente quedaría pendiente para siempre con un correlativo gastado.
+    const environment = integrationStatus().sunatEnv;
+    assert(original.environment === environment, 409, original.environment === "beta"
+      ? "Este comprobante se emitió en pruebas (beta): no se anula en producción porque no tiene efecto tributario."
+      : "Este comprobante es de producción: cambia a producción para emitir su nota de crédito.");
     const series = await tx.documentSeries.findUnique({ where: { id: data.seriesId } });
     const letter = original.type === "FACTURA" ? "F" : "B";
     assert(series?.type === "NOTA_CREDITO" && series.series.startsWith(letter), 422, `Usa una serie de nota de crédito que empiece con ${letter}`);
+    if (environment === "prod") assert(!await tx.issuedDocument.findFirst({ where: { series: series.series, environment: "beta" }, select: { id: true } }), 409, "Esta serie se usó en pruebas (beta). Crea una serie nueva para producción.");
     await tx.documentSeries.update({ where: { id: series.id }, data: { sequence: { increment: 1 }, version: { increment: 1 } } });
     const note = await tx.issuedDocument.create({ data: {
       attentionId: original.attentionId, series: series.series, number: series.sequence + 1, type: "NOTA_CREDITO",

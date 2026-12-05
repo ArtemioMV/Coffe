@@ -6,9 +6,11 @@ import { SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 
 type Run = (task: () => Promise<unknown>) => Promise<void>;
-type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string };
+type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string; deadline: { dueDate: string; overdue: boolean; businessDaysLeft: number } };
 
 const claimStatus: Record<string, string> = { RECIBIDO: "Por responder", RESPONDIDO: "Respondida" };
+/** AAAA-MM-DD → DD/MM/AAAA (el vencimiento ya viene calculado en hora de Lima). */
+const day = (iso: string) => iso.split("-").reverse().join("/");
 
 export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number; busy: boolean }) {
   const [data, setData] = useState<{
@@ -33,7 +35,7 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
       <section className="surface table-scroll" aria-labelledby="libro-titulo">
         <div className="table-head"><h2 id="libro-titulo">Libro de Reclamaciones</h2></div>
         <table>
-          <thead><tr><th>Hoja</th><th>Tipo</th><th>Consumidor</th><th>Fecha</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th>Hoja</th><th>Tipo</th><th>Consumidor</th><th>Fecha</th><th>Vence</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
           <tbody>
             {claims.pageItems.map(c => (
               <tr key={c.id}>
@@ -41,11 +43,14 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
                 <td>{c.kind}</td>
                 <td>{c.name}<small>{c.email}</small></td>
                 <td>{dateTime(c.createdAt)}</td>
+                <td>{c.response ? "—" : c.deadline.overdue
+                  ? <span className="badge status-rejected">Vencida · {day(c.deadline.dueDate)}</span>
+                  : `${day(c.deadline.dueDate)} · ${c.deadline.businessDaysLeft} día(s) hábil(es)`}</td>
                 <td><span className={`badge ${c.response ? "status-ready" : "status-awaiting_waiter"}`}>{claimStatus[c.status] ?? c.status}</span></td>
                 <td><Button variant="outline" onClick={() => setOpen(c)}>{c.response ? "Ver hoja" : "Ver y responder"}</Button></td>
               </tr>
             ))}
-            {!claims.total && <tr><td colSpan={6}>No hay hojas registradas.</td></tr>}
+            {!claims.total && <tr><td colSpan={7}>No hay hojas registradas.</td></tr>}
           </tbody>
         </table>
         <Pagination {...claims} onPage={claims.setPage} label="hojas" />

@@ -8,6 +8,15 @@ Por decisión del usuario, el entorno actual utiliza **ticket interno** e impres
 
 Administración → Gestión del restaurante permite configurar zonas, responsables, estaciones, catálogo, compras, plano, reglas y personal. Caja exige turno abierto para pagos y devoluciones. La impresión actual se hace desde el ticket con el diálogo del navegador.
 
+## Cuentas de PostgreSQL
+
+| Cuenta | Variables | Quién la usa | Puede |
+|---|---|---|---|
+| Migraciones | `POSTGRES_USER` / `POSTGRES_PASSWORD` | servicios `migrate` y `backup` | todo (dueña del esquema) |
+| Ejecución | `POSTGRES_APP_USER` / `POSTGRES_APP_PASSWORD` | `web` y `worker` | leer y escribir filas; sin cambios de esquema; la auditoría solo admite inserciones |
+
+`npm run env:setup` genera la contraseña de ejecución. El servicio `migrate` crea o actualiza el rol en cada arranque (`packages/database/scripts/app-role.mjs`). Si se compromete la web o el worker, el atacante no puede borrar tablas, alterar el esquema ni borrar rastros de auditoría.
+
 ## Respaldos y diagnóstico
 
 El servicio Docker `backup` guarda un dump diario en `backups/docker`, comprueba el archivo y cada mes lo restaura en una base aislada que elimina tras la prueba. `last-success` y `last-restore-month` son los marcadores de comprobación. Conservar una copia externa según la política del restaurante; un dump diario no ofrece recuperación de quince minutos.

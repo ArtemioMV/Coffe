@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { db } from "@restaurant/database";
 import { processDocument, sunatTick } from "../../apps/worker/src/sunat/process";
+import { issueCreditNote } from "@/modules/caja/documents";
+import { expectStatus, key, user } from "./helpers";
 
 /*
  * Envío y reconciliación con SUNAT simulando sus respuestas (fetch falso) sobre PostgreSQL real.
@@ -174,5 +176,19 @@ describe("SUNAT: envío y reconciliación", () => {
     expect(xml).toContain("<CreditNote");
     expect(xml).toContain(`<cbc:ReferenceID>B999-${String(original.number).padStart(8, "0")}</cbc:ReferenceID>`);
     expect(body).toContain(`<fileName>20123456789-07-BC99-`);
+  });
+});
+
+describe("Nota de crédito y ambientes", () => {
+  it("un comprobante de beta no se anula en producción, y no se gasta el correlativo", async () => {
+    const admin = await user("ADMIN");
+    const original = await newDocument({ environment: "beta", status: "ISSUED" });
+    const series = await db.documentSeries.create({ data: { type: "NOTA_CREDITO", series: `BN${String(Date.now()).slice(-2)}` } });
+    process.env.SUNAT_ENV = "prod";
+    try {
+      await expectStatus(issueCreditNote(original.id, { seriesId: series.id, reasonCode: "01", reason: "Anulación de prueba" }, key(), admin), 409);
+    } finally { process.env.SUNAT_ENV = "beta"; }
+    expect((await db.documentSeries.findUniqueOrThrow({ where: { id: series.id } })).sequence).toBe(0);
+    expect(await db.issuedDocument.count({ where: { relatedDocumentId: original.id } })).toBe(0);
   });
 });

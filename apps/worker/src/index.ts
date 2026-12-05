@@ -2,7 +2,7 @@ import { Queue, Worker } from "bullmq";
 import nodemailer from "nodemailer";
 import { db } from "@restaurant/database";
 import { createHash, createDecipheriv } from "node:crypto";
-import { validationAlerts, pickupAlerts } from "./alerts";
+import { validationAlerts, pickupAlerts, claimAlerts } from "./alerts";
 import { maintenance } from "./maintenance";
 import { deliverExternal } from "./external";
 import { sunatTick } from "./sunat/process";
@@ -29,7 +29,8 @@ const worker = new Worker("restaurant-outbox", async job => {
         await mailer.sendMail({ from: process.env.MAIL_FROM, to: payload.email, messageId: `<${record.id}@restaurant.local>`, subject: "Recupera tu acceso", text: `Abre este enlace antes de 30 minutos para cambiar tu contraseña:\n${process.env.APP_ORIGIN}/recuperar#${access}\nSi no lo solicitaste, ignora este mensaje.` });
       }
     }
-    if (record.type.startsWith("claim.")) {
+    // Solo constancia y respuesta van al correo del consumidor; los avisos internos (alert.*) no.
+    if (record.type === "claim.created" || record.type === "claim.response") {
       if (!mailer) throw new Error("SMTP no configurado; entrega pendiente");
       const claim = await db.claim.findUniqueOrThrow({ where: { id: record.aggregateId } });
       const isResponse = record.type === "claim.response";
@@ -56,7 +57,7 @@ worker.on("failed", job => console.error("outbox_delivery_failed", job?.id));
 queue.on("error", error => console.error("queue_error", error.name));
 
 async function dispatch() {
-  for (const [name, task] of [["validationAlerts", validationAlerts], ["pickupAlerts", pickupAlerts], ["maintenance", maintenance]] as const) {
+  for (const [name, task] of [["validationAlerts", validationAlerts], ["pickupAlerts", pickupAlerts], ["claimAlerts", claimAlerts], ["maintenance", maintenance]] as const) {
     try { await task(); } catch (error) { console.error(`${name}_error`, error instanceof Error ? error.name : "unknown"); }
   }
   const now = new Date();
