@@ -25,6 +25,8 @@ Caja, encargado y responsable de reclamos son permisos nuevos. Una persona puede
 
 ## Flujo de atención
 
+**Actualización del 25/11/2026:** se aplican los flujos de `ARQUITECTURA_RESTAURANTE.md` conservando Next.js y SSE por decisión expresa del usuario. La cuenta ahora pertenece a la atención completa: `OPEN → BILL_REQUESTED → PAID → CLOSED`. Pedir precuenta bloquea nuevas comandas; el mozo puede reabrir una cuenta por pagar. El cobro completo bloquea ampliaciones hasta liberar la mesa. Cocina y mozo gestionan cada plato por separado y el estado de la comanda se deriva de sus platos. El mozo asignado también puede liberar la mesa, con todos los platos resueltos y saldo cero. Esta actualización sustituye las decisiones anteriores incompatibles descritas abajo.
+
 1. Administración crea/edita mesas, zona y capacidad, activa/desactiva y genera un QR único, imprimible y revocable. Mesero abre atención asignada antes de habilitar pedidos; QR no acredita autorización por sí solo.
 2. Seleccionar platos, cantidades, variantes y observaciones por ítem. Mostrar restricciones alimentarias comunicadas sin prometer ausencia de alérgenos no verificada.
 3. Servidor valida precios, disponibilidad, cantidades, mesa y permisos; calcula totales exactos. Si cambió precio/disponibilidad, mostrar resumen revisado antes de confirmar.

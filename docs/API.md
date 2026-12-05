@@ -1,10 +1,62 @@
 # API REST v1
 
+## Ampliaciones de arquitectura
+
+Se conservan autenticación, control de origen y permisos del dominio. Creaciones económicas requieren `Idempotency-Key`; versiones obsoletas responden 409.
+
+| Ruta | Uso |
+|---|---|
+| `POST /auth/pin` | Correo y PIN individual del personal |
+| `POST /public/table-session/:qr`, `GET /public/mesa/:qr` | Sesión QR de cuenta; apertura solo con responsable asignado |
+| `GET /public/account`, `POST /public/account/request`, `/public/call-waiter` | Cuenta compartida y avisos con Bearer de visita |
+| `GET /accounts/:id`, `POST /accounts/:id/{request-bill,reopen,move}` | Precuenta, reapertura, traslado/unión |
+| `POST /items/:id/transition` | Acción y versión por plato |
+| `GET/POST /cash/shifts`, `POST /cash/shifts/:id/close` | Turno y arqueo |
+| `GET /operations/metadata`, `POST /operations/master/:kind` | Maestros; zona, estación, asignación, proveedor, categoría, subreceta y serie |
+| `PUT /operations/categories/order` | Orden completo de categorías con versiones |
+| `PUT /operations/products/:id`, `/operations/products/:id/modifiers` | Ficha avanzada y opciones/combos |
+| `POST /operations/products/:id/availability` | Agotado manual |
+| `POST /operations/purchases`, `/operations/purchases/:id/receive` | Compra y recepción parcial idempotentes |
+| `POST /operations/production`, `/operations/count` | Producción y conteo físico |
+| `PUT /operations/layout` | Plano, zona y tipo de mesas |
+| `GET/PUT /operations/settings` | Configuración versionada, solo admin |
+| `POST /operations/staff`, `/operations/staff/:id/pin` | Alta y PIN, solo admin |
+| `POST /operations/accounts/:id/{discount,split,redeem}` | Descuento, división o canje por cliente dueño |
+| `GET /operations/loyalty` | Saldo y reglas de canje del cliente autenticado |
+| `POST /operations/payments/:id/refund` | Reembolso autorizado con turno e idempotencia |
+| `POST /operations/items/:id/undo` | Corrección de cocina durante diez segundos, antes del acuse |
+| `GET /operations/reports`, `/operations/reports.csv` | Fechas `from`, `to` YYYY-MM-DD; máximo 93 días, Lima |
+| `GET /operations/finance`, `/operations/documents` | Pagos, devoluciones y documentos |
+| `POST /operations/accounts/:id/document`, `/operations/documents/:id/retry` | Serie, snapshot y estado; fiscal 503 sin proveedor real |
+| `POST /operations/print/:orderId` | Cola; 503 sin agente configurado |
+| `GET /operations/diagnostics`, `/operations/audit`, `POST /operations/outbox/:id/retry` | Salud, auditoría y recuperación administrativa |
+
+Adaptadores del documento fuente: `/public/{carta,pedidos,cuenta,cuenta/solicitar,llamar-mozo}`; `/mozo/mesas`, `/mozo/pedidos`, `/mozo/pedidos/pendientes`; acciones `/mozo/mesas/:id/{abrir,liberar,mover}`, `/mozo/pedidos/:id/{validar,rechazar}`, `/mozo/items/:id/{entregar,anular}`, `/mozo/cuentas/:id/{precuenta,reabrir}`; `/kds/estaciones/:id/items`, `/kds/items/:id/{preparar,listo}`, `/kds/items/lote/listo`, `/kds/productos/:id/agotar`; `/caja/turnos/{abrir,cerrar}`, `/caja/cuentas`, `/caja/cuentas/:id` y acciones `{pagos,dividir,descuento,comprobante}`.
+
+El lote KDS recibe `{items:[{id,version}]}` y es atómico. La validación conserva edición previa mediante la ruta existente de edición de pedidos. `GET /events?catalog=1` entrega solo avisos genéricos de disponibilidad sin recetas ni saldos; la bandeja del personal requiere sesión.
+
 Base: `/api/v1`, JSON UTF-8. Errores `{ "error": "mensaje" }` con 400/401/403/404/409/413/422/429/503. Respuestas privadas sin caché HTTP. Mutaciones de navegador requieren `Origin` igual a `APP_ORIGIN`; no se habilita CORS abierto.
 
 Sesión en cookie HttpOnly `restaurant_session`, token aleatorio hasheado en base, SameSite estricto, expiración y revocación. Seguimiento de invitado/hoja mediante `Authorization: Bearer <clave>`. Claves privadas van en fragmento del enlace inicial, no en consulta enviada al servidor.
 
 ## Rutas implementadas
+
+Actualización de flujos (25/11/2026):
+
+| Método/ruta | Acceso y propósito |
+|---|---|
+| `POST /public/table-session/:qrToken` | Sesión QR de 4 h sobre atención abierta. Requiere `Idempotency-Key`; devuelve token opaco y vencimiento. Enviar `accountSession` al crear pedidos liga el envío a esa visita |
+| `GET /public/account` | Cuenta compartida con Bearer de sesión QR; deja de autorizar al cerrar la atención |
+| `POST /public/account/request`, `/public/call-waiter` | Pedir cuenta o llamar al mozo; Bearer, límite de solicitudes e idempotencia |
+| `GET /accounts/:id` | Resumen de cuenta para mozo asignado, administración y caja |
+| `POST /accounts/:id/request-bill`, `/reopen` | Mozo asignado/admin, cuerpo `{ version }`; bloquea o reabre pedidos |
+| `POST /accounts/:id/move` | Mozo asignado/admin: `{ version, targetTableId, merge, reason }`; traslado a mesa libre o unión de cuentas abiertas |
+| `POST /orders/:id/edit` | Mozo asignado/admin: `{ version, items, notes }`, solo solicitudes sin confirmar; recalcula precios y guarda historial |
+| `POST /items/:id/transition` | `{ action, version, reason }`: `prepare`, `ready`, `acknowledge`, `deliver`, `cancel`. Mozo anula reservas sin preparar; administración autoriza merma posterior |
+| `GET /cash/shifts`, `POST /cash/shifts` | Caja/admin: turno propio actual y apertura `{ opening }` con idempotencia |
+| `POST /cash/shifts/:id/close` | Arqueo propio `{ version, counted: { EFECTIVO, TARJETA, YAPE, PLIN, TRANSFERENCIA } }`; devuelve esperado y diferencia |
+
+Los pagos nuevos requieren turno abierto. Se cobran todas las comandas confirmadas de la atención; los reintentos originales siguen devolviendo el pago después de cerrar turno. Las acciones por comanda se conservan como lotes sobre los platos elegibles. `POST /tables/:id/close` también admite al mozo asignado y conserva la comprobación de entrega y saldo cero.
 
 | Método/ruta | Acceso y propósito |
 |---|---|

@@ -1,0 +1,70 @@
+{
+  "full": "Use case: background-extraction. Edit target: supplied La Posada Cajamarquina logo. Produce the COMPLETE ORIGINAL circular emblem as a standalone high-resolution RGBA PNG on genuinely transparent background. Remove all white background inside AND outside the circle, including gaps between letters, but preserve white shirts, teeth and lace within the characters. Preserve original illustrated couple, food, mountains, church, burgundy circular outline, gold accents, original lettering and exact slogan \"Aquishito es pue\". Exact text \"LA POSADA\", \"CAJAMARQUINA\". No redesign, no mockup, no shadow, no additional text. Center with small equal safe margins; square canvas. Save this as the complete transparent logo asset.",
+  "base": [
+    [
+      "symbol",
+      "Use case: logo-brand. Reference: the original supplied La Posada Cajamarquina logo. Keep its exact distinctive illustrated couple, faces, traditional straw hats, clothes, food, palette and lettering style. Production asset, crisp clean antialiased edges, absolutely no stray pixels, no speckles, no white halo, no shadows, no mockups, no grid, no labels. True alpha transparency. Create SYMBOL ONLY: the illustrated couple holding the two dishes, with original mountains and church behind, no letters, no circle, no gold side arcs. Compact centered square with 6% safe margin, couple fills frame, flat clean bottom edge. No text anywhere."
+    ],
+    [
+      "wordmark",
+      "Use case: logo-brand. Reference: the original supplied La Posada Cajamarquina logo. Keep its exact distinctive illustrated couple, faces, traditional straw hats, clothes, food, palette and lettering style. Production asset, crisp clean antialiased edges, absolutely no stray pixels, no speckles, no white halo, no shadows, no mockups, no grid, no labels. True alpha transparency. Create WORDMARK ONLY, no people, no church, no mountains, no circle. Exact text \"LA POSADA\" in original distinctive burgundy lettering on first line, \"CAJAMARQUINA\" in smaller burgundy capitals on second, thin gold horizontal side accents. NO slogan. Wide landscape canvas, tightly balanced centered typography with 6% safe margin. Burgundy #850b13 and gold #d99b26. Transparent background."
+    ],
+    [
+      "wordmark-inverse",
+      "Use case: logo-brand. Reference: the original supplied La Posada Cajamarquina logo. Keep its exact distinctive illustrated couple, faces, traditional straw hats, clothes, food, palette and lettering style. Production asset, crisp clean antialiased edges, absolutely no stray pixels, no speckles, no white halo, no shadows, no mockups, no grid, no labels. True alpha transparency. Create WORDMARK ONLY for DARK BACKGROUNDS, no people, no church, no mountains, no circle. Exact text \"LA POSADA\" in original distinctive lettering recolored warm WHITE #fff8ed on first line, \"CAJAMARQUINA\" in smaller warm WHITE capitals on second, thin GOLD #d99b26 horizontal side accents. NO slogan. Wide landscape canvas, balanced centered typography with 6% safe margin. Transparent background."
+    ]
+  ],
+  "more": [
+    [
+      "logo-blanco",
+      false,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. Complete original circular logo centered on SOLID PURE WHITE square background, 8% safe margin."
+    ],
+    [
+      "logo-oscuro",
+      false,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. Complete circular logo on SOLID DARK BURGUNDY #321018 square background, original burgundy typography and outer circle MUST be recolored ivory #fff8ed for contrast, gold accents preserved. Characters unchanged. 8% safe margin."
+    ],
+    [
+      "horizontal",
+      true,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. HORIZONTAL LOGO transparent background, wide 3:1 aspect ratio. Couple symbol occupies left third, text right two thirds. NO enclosing circle. Burgundy LA POSADA, CAJAMARQUINA below in capitals. OMIT slogan for legibility. Balanced optically aligned layout, 6% safe margins."
+    ],
+    [
+      "horizontal-inverso",
+      true,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. HORIZONTAL LOGO for DARK background, genuinely TRANSPARENT, wide 3:1 aspect ratio. Couple symbol occupies left third, text right two thirds. NO enclosing circle. IVORY #fff8ed LA POSADA, IVORY CAJAMARQUINA below in capitals, gold accents. OMIT slogan for legibility. Balanced optically aligned layout, 6% safe margins. Absolutely NO white debris around letters."
+    ],
+    [
+      "banner-blanco",
+      false,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. Wide 3:1 landscape brand BANNER, solid PURE WHITE background. Illustrated couple on left 35%, distinctive large burgundy LA POSADA at right, burgundy CAJAMARQUINA below, original cursive slogan Aquishito es pue at bottom right with small gold underline. No enclosing circle. Clean balanced professional spacing and 9% safe margins."
+    ],
+    [
+      "banner-oscuro",
+      false,
+      "Use case: logo-brand. Reference image is the supplied ORIGINAL La Posada Cajamarquina logo. Preserve the original couple, straw hats, food, mountain and church illustration and distinctive type. Exact wording: LA POSADA / CAJAMARQUINA / Aquishito es pue. Extremely clean production art, solid clean shapes and crisp edges, no distress, no speckles, no grain, no shadow, no added claims, no mockup. Wide 3:1 landscape brand BANNER, solid DARK BURGUNDY #321018 background. Illustrated couple on left 35%, distinctive large IVORY LA POSADA at right, IVORY CAJAMARQUINA below, original cursive slogan Aquishito es pue in GOLD at bottom right with small gold underline. No enclosing circle. Clean balanced professional spacing and 9% safe margins."
+    ]
+  ],
+  "refine": [
+    [
+      "texto-inverso-limpio",
+      "Edit only the wordmark of supplied brand. Standalone typography on TRUE TRANSPARENT alpha background. Exact text: LA POSADA large on first line, CAJAMARQUINA smaller on second line. Match distinctive custom original lettering closely. Letters SOLID IVORY #fff8ed, accents gold. No slogan, no illustration, no circle. Render all letters as smooth flat SOLID shapes, no texture and absolutely no white dirt or fragments outside letters. Wide 3:1 canvas. Crisp professional digital logo."
+    ],
+    [
+      "logo-transparente-limpio",
+      "Create a pristine production version of the supplied COMPLETE circular logo on genuinely TRANSPARENT alpha background. Keep exact original illustrated couple, mountains, church, food and original type and original colors. Exact text LA POSADA / CAJAMARQUINA / Aquishito es pue. Remove the white backdrop both inside and outside the circle, preserve whites inside the characters. Burgundy circle must be a PERFECT clean smooth circle, not distressed, no stray marks, no speckles, no grain. Redraw clean edges as needed preserving design. Square canvas centered with 6% margins."
+    ]
+  ],
+  "gold": "Use case logo-brand. Extract ONLY the typography from the provided brand reference. Exact text \"LA POSADA\" in original distinctive custom letters first line, \"CAJAMARQUINA\" smaller second line. Recolor ALL typography and side dashes SOLID GOLD #e6b956. No white or cream anywhere in this asset. No background: real alpha transparency. No shadows, no embossing, no texture, no grain, no debris, clean solid flat vector-style gold shapes. NO people, NO circle, NO mountains, NO church, NO slogan. Wide 3:1 composition, centered with safe margins. This is the reversed brand wordmark to use on dark burgundy backgrounds.",
+  "final": [
+    [
+      "logo-inverso",
+      "Use case logo-brand. Edit the supplied complete circular La Posada Cajamarquina logo for use on a DARK background. Keep exact original couple illustration, foods, clothing and straw hats. Complete logo on TRUE TRANSPARENT background both inside/outside circle. Recolor original burgundy lettering and outer circular outline to IVORY #fff8ed, mountain/church to GOLD #d99b26, keep gold accents. Exact text LA POSADA / CAJAMARQUINA / Aquishito es pue. No disc or white background, no shadow, no new details. Balanced square canvas and safe margins."
+    ],
+    [
+      "banner-transparente",
+      "Use case logo-brand. From supplied original La Posada Cajamarquina logo create a wide 3:1 brand banner on genuinely transparent alpha background. Keep original distinctive couple illustration at left 35%, original burgundy LA POSADA custom lettering at right, burgundy CAJAMARQUINA below, original cursive burgundy Aquishito es pue slogan below with gold underline. No circle, no background, no mockup, no shadow, no new words. Preserve original faces, food, hats, clothes, mountains and church. Balanced layout, 6% safe margins."
+    ]
+  ]
+}

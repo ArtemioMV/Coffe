@@ -14,23 +14,23 @@ Fuentes: `docs/REQUISITOS.md` (Estados y reglas), `docs/DATOS.md` (Integridad). 
 - Entradas de importe como string validado `^\d{1,6}(\.\d{1,2})?$`; nunca `z.number()` para dinero.
 - Desde Prisma: `price.toFixed(2)` antes de `cents()`; para cantidades de insumo usar métodos de `Prisma.Decimal` (`mul`, `negated`, `gte`).
 - Los precios de la carta **incluyen IGV** (referencia `IGV_RATE=0.18`). No fijar tasas productivas ni desglosar impuestos sin confirmar la política fiscal.
-- El ticket interno **no es comprobante electrónico** (`fiscal.enabled: false`, `INVOICE_PROVIDER=disabled`). Nunca rotular un ticket como boleta/factura.
+- El ticket interno **no es comprobante electrónico** (`fiscal.enabled: false`; sin `INVOICE_ENDPOINT` la facturación está desactivada). Nunca rotular un ticket como boleta/factura.
 
 ## Pagos
 
-- Solo `ADMIN` y `CASHIER` registran cobros. Métodos: `EFECTIVO`, `TARJETA`, `TRANSFERENCIA`; los no efectivo exigen `reference` (≥ 3) porque elegir método no demuestra cobro: las transferencias requieren conciliación autorizada.
+- Solo `ADMIN` y `CASHIER` registran cobros. Métodos: `EFECTIVO`, `TARJETA`, `YAPE`, `PLIN`, `TRANSFERENCIA`; los no efectivo exigen `reference` (≥ 3) porque elegir método no demuestra cobro.
 - `Idempotency-Key` obligatorio; repetir con los mismos datos devuelve el pago previo, con otros datos → 409.
 - Pedido cobrable en `PENDING/PREPARING/READY/DELIVERED`. **Nunca** permitir exceso de cobro: `pagado + importe <= total`.
 - Saldo = cargos válidos − pagos netos confirmados. Pagos parciales permitidos.
-- Pagos no se borran ni editan: correcciones como reverso/reembolso trazable (entidades previstas `reembolsos`, `sesiones_caja`, `movimientos_caja`; aún no existen). Cada pago → `auditLog` `payment.create` y evento `payment.confirmed`.
+- Pagos no se borran ni editan: correcciones mediante `Refund` autorizado y turno `CashShift`. Cada pago → auditoría `payment.create` y evento `payment.confirmed`. Para recobrar platos, todas las partes del cobro original deben estar totalmente reembolsadas; conservar las asignaciones históricas.
 - Webhooks de pasarela (futuro): firma verificada, importe validado y referencia única.
 
 ## Puntos
 
-- Regla vigente (configurable): **1 punto por S/ 1 pagado**; canje **100 puntos = S/ 5** (`PUNTOS_POR_SOL`, `PUNTOS_CANJE_BLOQUE`, `SOLES_POR_BLOQUE_CANJE`).
+- Valores iniciales configurables en `RestaurantSettings`: **1 punto por S/ 1 pagado**; canje **100 puntos = S/ 5** (`pointsPerSol`, `redemptionPoints`, `redemptionCents`).
 - Se abonan **una sola vez** cuando el pedido queda saldado, dentro de la misma transacción del pago. Unicidad garantizada por `@@unique([orderId, kind])` en `PointEntry` (`kind: "EARNED"`).
 - `User.points` es un saldo desnormalizado: todo cambio de saldo va acompañado de su `PointEntry` (libro de movimientos). Nunca actualizar `points` sin movimiento.
-- Reembolso → registrar ajuste/reverso proporcional (pendiente de implementar). Canje ligado a una compra concreta con control de saldo en transacción; un clic en el perfil no consume puntos sin descuento registrado.
+- Reembolso → registrar reverso proporcional. Canje ligado a una compra confirmada con control de saldo en transacción. Anular el consumo restituye puntos una sola vez con movimiento compensatorio. No reducir descuentos por debajo del valor de canjes vigentes; no usar tarifas actuales para revertir un canje histórico.
 - Nunca abonar puntos al crear el pedido: solo al confirmar el cobro que lo salda.
 
 ## Reportes

@@ -50,4 +50,11 @@ Elegir versión estable compatible con Node/PostgreSQL/autenticación, registrar
 
 Prisma Studio para inspección local de desarrollo/staging con datos permitidos. Producción con acceso restringido. Semillas productivas solo de configuración necesaria, sin cuentas demo ni carta de cafetería como menú final.
 
-El procedimiento de cambios de esquema y despliegue está en [MIGRATION.md](../MIGRATION.md).
+## Procedimiento de migración
+
+Prisma mantiene el esquema en `packages/database/prisma/schema.prisma` y el historial SQL en `packages/database/prisma/migrations/`.
+
+1. En desarrollo (`npm run infra:up`): `npm run db:migrate -- --name descripcion`. Revisa el SQL generado y versiónalo junto con el esquema.
+2. `npm run test:integration`: aplica las migraciones en una base efímera y verifica los servicios.
+3. En la pila Docker, el servicio `migrate` aplica las pendientes al arrancar (`npm run stack:up`). Fuera de Docker: `npm run db:deploy`.
+4. Producción: respaldo restaurable y plan de reversión antes de desplegar; después, comprobar `/api/v1/ready` y el flujo afectado.

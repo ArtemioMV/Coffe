@@ -1,44 +1,75 @@
 # Instalación · Restaurante campestre
 
-La aplicación usa Next.js, React y TypeScript con API REST, PostgreSQL y Redis.
+La aplicación usa Next.js, React y TypeScript con API REST, PostgreSQL y Redis. Requiere Node.js 24, npm y Docker Desktop con el motor Linux encendido. Todos los comandos se ejecutan desde la carpeta raíz del proyecto.
 
-## Arranque local
+Hay dos formas de levantarla. **Elige una**: las dos usan los mismos contenedores de datos, y pasar de una a otra solo los recrea, sin perder nada.
 
-Requiere Node.js 24, npm y Docker Desktop con motor Linux operativo.
+## A. Pila completa detrás de Nginx (como en producción)
 
 ```powershell
 npm ci
 npm run env:setup
-docker compose -f compose.next.yml up -d --wait
-npm run db:generate
-npm run db:deploy
+npm run stack:up
 ```
 
-Para cargar demostración explícitamente, solo en desarrollo:
+Entra por **http://localhost:8080**. La primera vez tarda unos minutos porque construye las imágenes.
+
+| Servicio | Qué hace | ¿Puerto en el equipo? |
+|---|---|---|
+| nginx | Única entrada: proxy, límites, avisos en vivo (SSE) | Sí, solo este: `127.0.0.1:8080` |
+| web | Next.js (página y API) | No |
+| worker | Correos y recordatorios | No |
+| migrate | Aplica migraciones al arrancar y termina | No |
+| postgres | Base de datos | No |
+| redis-cache | Caché de carta y límites de intentos | No |
+| redis-queue | Cola del worker | No |
+
+Redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida a Internet: web, worker, PostgreSQL, Redis) y `salida` (web y worker hacia SMTP/Google).
+
+- **Celulares del local** (para escanear el QR): en `.env` pon `HTTP_BIND=0.0.0.0` y `STACK_ORIGIN=http://<IP-del-equipo>:8080`, y vuelve a ejecutar `npm run stack:up`. `STACK_ORIGIN` debe ser exactamente la dirección que escribe el navegador; si no coincide, los formularios se rechazan.
+- **Otro puerto:** `HTTP_PORT` en `.env`. Se usa 8080 para no chocar con otros proyectos que ocupan el 80.
+- **Operación:** `npm run stack:ps`, `npm run stack:logs`, `npm run stack:down`.
+- **Datos demo:** se cargan desde el modo B (`npm run infra:up` y `npm run db:seed`). La base es la misma, así que al volver con `npm run stack:up` los datos siguen ahí.
+- **HTTPS:** todavía no. Antes de publicar en Internet hay que añadir certificado TLS, redirección 80→443 y HSTS en `infra/nginx/default.conf`.
+
+## B. Desarrollo con recarga en caliente
+
+```powershell
+npm ci
+npm run env:setup
+npm run infra:up
+npm run db:generate
+npm run db:deploy
+npm run dev
+```
+
+`infra:up` levanta solo PostgreSQL y Redis y abre sus puertos **solo en este equipo** (`127.0.0.1`): 55432, 56379 y 56380. Web en http://localhost:3000; worker en otra terminal con `npm run worker`. `npm run test:e2e` necesita este modo (crea su base temporal en ese PostgreSQL); las unitarias y de integración no dependen de Docker.
+
+Datos demo, solo en desarrollo:
 
 ```powershell
 $env:SEED_DEMO = 'true'
 npm run db:seed
 Remove-Item Env:SEED_DEMO
-npm run dev
 ```
 
-Web: http://localhost:3000. En otra terminal: `npm run worker`. Correos demo y contraseña local: [docs/DESARROLLO.md](docs/DESARROLLO.md). Nunca usar cuentas demo en producción.
+Correos demo y contraseña local: [docs/DESARROLLO.md](docs/DESARROLLO.md). Nunca usar cuentas demo en producción.
 
-`env:setup` conserva valores reales y genera secretos para claves ausentes o marcadores de plantilla. No publiques `.env`. Si el puerto 55432 está ocupado por `scripts/postgres-local.mjs`, detener esa instancia antes del contenedor; sus datos permanecen en `.cache/postgres`.
+## Notas
 
-Guía de variables, pruebas y límites: [DESARROLLO.md](docs/DESARROLLO.md).
+- `env:setup` conserva valores reales y genera secretos para claves ausentes. No publiques `.env`; las imágenes Docker nunca lo incluyen.
+- `npm run stack:down` y `docker compose -f compose.yml down` conservan los volúmenes. **Nunca** añadir `-v`: borra la base y la cola.
+- Cambiar credenciales en `.env` no actualiza una base ya inicializada.
+- Los atajos `stack:*` e `infra:up` usan `scripts/stack.mjs`, que además evita una pregunta de permisos de Docker Bake en Windows («additional privileges requested»).
+- Si el puerto 55432 está ocupado por `scripts/postgres-local.mjs`, detén esa instancia antes de `infra:up`; sus datos permanecen en `.cache/postgres`.
 
-## Operación
+Guía de variables, pruebas y límites: [docs/DESARROLLO.md](docs/DESARROLLO.md).
+
+## Verificación
 
 ```powershell
-docker compose -f compose.next.yml ps
-docker compose -f compose.next.yml logs --tail 100 postgres redis-cache redis-queue
 npm run typecheck
 npm test
 npm run test:integration
 npm run test:e2e
-npm run build
 ```
-
-`docker compose -f compose.next.yml down` conserva volúmenes. No añadir `-v` al reiniciar o actualizar. Cambiar credenciales del entorno no actualiza una base ya inicializada.

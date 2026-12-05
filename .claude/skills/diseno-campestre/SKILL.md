@@ -44,7 +44,7 @@ Serif editorial en títulos públicos + sans serif legible en cuerpo y paneles; 
 
 ## Componentes
 
-Tokens compartidos de color, espacio, tipo, radios y foco sobre Tailwind/shadcn/ui. Personalizar: botones, tarjetas de plato, categorías, etiquetas, formularios, tablas, diálogos, hojas móviles (sheet) y avisos. Iconos Lucide. **No mezclar Bootstrap** (heredado del PHP) con el sistema nuevo en una pantalla migrada.
+Tokens compartidos de color, espacio, tipo, radios y foco sobre Tailwind/shadcn/ui. Personalizar: botones, tarjetas de plato, categorías, etiquetas, formularios, tablas, diálogos, hojas móviles (sheet) y avisos. Iconos Lucide solo con función (hamburguesa, cerrar, buscar, + / −, imprimir, chevron, estrellas, herramientas del panel). **Sin iconos de relleno**: nada de iconos en círculos o cuadritos de color, medallones, números «01», rombitos bajo títulos ni un icono delante de cada enlace o plato; la personalidad va en tipografía, voz y piezas propias (comanda o nota de papel del carrusel). Ver «Reglas de interfaz» en `AGENTS.md`. **No mezclar Bootstrap** (heredado del PHP) con el sistema nuevo en una pantalla migrada.
 
 ## Pantallas y prioridades
 

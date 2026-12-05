@@ -9,10 +9,12 @@ Node.js 24, npm y Docker Desktop con motor Linux operativo. Desde la raíz:
 ```powershell
 npm ci
 npm run env:setup
-docker compose -f compose.next.yml up -d --wait
+npm run infra:up        # PostgreSQL + Redis en 127.0.0.1 (compose.yml + compose.dev.yml)
 npm run db:generate
 npm run db:deploy
 ```
+
+Para probar todo como en producción, detrás de Nginx: `npm run stack:up` → http://localhost:8080. Los dos modos están en [INSTALL.md](../INSTALL.md).
 
 `env:setup` agrega claves ausentes y genera secretos aleatorios sin imprimirlos ni reemplazar valores existentes. Revisar `.env`: `APP_ORIGIN` debe coincidir exactamente con el origen del navegador. No publicar `.env`.
 
@@ -54,7 +56,7 @@ Administración publica carta, crea/desactiva mesas, renueva QR, define insumos/
 | Proveedor | `BUSINESS_NAME`, `BUSINESS_RUC`, `BUSINESS_ADDRESS`, `CLAIMS_EMAIL` | Sin identidad completa el libro no acepta hojas y explica la alternativa presencial |
 | Reseñas públicas | `GOOGLE_PLACES_PLACE_ID`, `GOOGLE_PLACES_API_KEY` | Variables opcionales de servidor para Google Places API (New) |
 | Correo | `SMTP_*`, `MAIL_FROM` | Sin configuración las tareas quedan pendientes/fallidas, no se simula correo enviado |
-| Impresión/emisión | `TICKET_WIDTH_MM`, `INVOICE_PROVIDER` | Diseño térmico inicial 80 mm; proveedor fiscal deshabilitado |
+| Impresión/emisión | `INVOICE_ENDPOINT`, `INVOICE_API_TOKEN`, `PRINT_BRIDGE_*`, `PRINTER_*` | Vacías = desactivadas; ticket térmico de 80 mm por el navegador |
 | Proxy | `TRUST_PROXY` | Solo `true` detrás de Nginx que sobrescribe X-Real-IP; mantener falso en acceso directo |
 
 La ficha oficial de la Posada en Víctor Larco Herrera ya viene configurada. Para habilitar las reseñas de portada, activa Places API (New) y la facturación del proyecto de Google Cloud. Restringe la clave de servidor a esa API y define una cuota acorde al uso esperado. Configura `GOOGLE_PLACES_API_KEY` en el entorno de la aplicación y reconstruye la portada en producción. `GOOGLE_PLACES_PLACE_ID` permite reemplazar la ficha si cambia.
@@ -83,18 +85,10 @@ Prisma 6.19.3 fijado con migraciones SQL en Git. Nuevos cambios: `npm run db:mig
 
 ## Estado de implementación y límites
 
-Implementación inicial: Next.js/React, API REST, roles y sesiones, recuperación preparada para SMTP, carta administrable, QR por mesa/atención, solicitud y confirmación por mozo, cocina por pedido, bandeja persistente/SSE, recogida/entrega, pagos internos, abono de puntos al saldar, impresión por navegador, insumos/recetas/movimientos, sugerencias, valoración y registro/constancia/respuesta de hojas.
+Actualización del 25 de noviembre: el estado vigente está en [IMPLEMENTACION_ARQUITECTURA.md](IMPLEMENTACION_ARQUITECTURA.md). Ya están implementados los flujos por plato, supervisor/asignaciones, turnos/cierre, reembolsos y canje, catálogo avanzado, compras/producción, plano, PWA, reportes, diagnóstico/reintento del outbox y respaldos con restauración de prueba. Las referencias históricas a esos módulos como pendientes quedan sustituidas por dicho registro.
 
-La interfaz usa componentes propios con patrones de shadcn/ui (Slot/CVA) y Tailwind. React Hook Form, TanStack Query/Table y gráficos son decisiones previstas para evoluciones donde aporten valor; no se afirma que estén integrados todavía.
+Para usar las ampliaciones: `/panel?vista=operations` (administración) y pestaña Reportes. El usuario decidió mantener ticket interno e impresión del navegador por ahora. Proveedor fiscal, dominio/certificados e impresora física quedan expresamente pospuestos.
 
-Trabajo pendiente para operar en producción:
+El servicio `backup` guarda dumps diarios en `backups/docker` y comprueba una restauración mensual aislada. `node scripts/print-bridge.mjs` implementa el agente opcional con `PRINT_BRIDGE_TOKEN` e IP `PRINTER_HOST`; no iniciarlo sin impresora definida. El adaptador fiscal recibe snapshot e `Idempotency-Key` y exige respuesta `ISSUED` con `providerReference` o `REJECTED`; no equivale a una integración ya certificada con un OSE concreto. La configuración opcional TLS vive en `compose.tls.yml`, requiere `RESTAURANT_DOMAIN`, certificado `infra/certs/fullchain.pem`, clave `infra/certs/privkey.pem` y `STACK_ORIGIN` HTTPS coincidente.
 
-- Comandas parciales por ítem/estación, reasignación avanzada de mozos, pedidos de recojo/delivery y revisión operativa con personal.
-- Canje de puntos aplicado a compra, reversos de pagos/puntos y sesiones/cierre de caja completo.
-- Adjuntos, calendario peruano validado, vencimientos y permisos especializados del libro; revisión del formato legal y políticas de privacidad/retención antes de publicar.
-- Gestión completa de respuestas a sugerencias, moderación/auditoría de valoraciones y edición avanzada de categorías/usuarios.
-- Proveedor fiscal de boleta/factura, series, estados, contingencias y pruebas. Los tickets actuales son documentos internos.
-- SMTP real, reintentos manuales de correo y panel de salud de outbox; impresión automática requiere agente local o integración de impresora.
-- Docker productivo de web/worker, TLS, copias externas y restauración ensayada. `infra/nginx/default.conf` es plantilla HTTP, no despliegue HTTPS completado.
-
-El primer entregable permite probar el circuito de atención; no debe presentarse como sistema listo para operación comercial sin resolver estos puntos.
+Validación actual: tipos, 341 unitarias, 54 de integración y tres E2E aprobados; compilación Docker y migraciones aplicadas. Panel y preparación HTTP 200, ancho móvil 390 px sin desbordamiento, respaldo diario y restauración aislada comprobados. Detalle de conexiones y operación en [OPERACION_COMPLETA.md](OPERACION_COMPLETA.md).

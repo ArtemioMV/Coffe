@@ -11,7 +11,7 @@ Fuentes: `docs/REQUISITOS.md` (Administración y aceptación), `docs/NOTIFICACIO
 
 | Nivel | Comando | Carpeta / config | Necesita |
 |---|---|---|---|
-| Unitarias | `npm test` | `tests/unit/**/*.test.ts` · `vitest.config.ts` | Nada |
+| Unitarias | `npm test` | `tests/unit/**/*.test.ts` · `vitest.config.mts` | Nada |
 | Integración | `npm run test:integration` | `tests/integration/**/*.test.ts` · `vitest.integration.config.mts` | Nada: levanta su propio PostgreSQL embebido |
 | E2E | `npm run test:e2e` | `tests/e2e/*.spec.ts` · `playwright.config.ts` · `scripts/e2e.mjs` | PostgreSQL local en `DATABASE_URL` (crea y borra una base `restaurant_test_*`) |
 

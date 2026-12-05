@@ -22,7 +22,7 @@ El handler **solo** autentica, valida y delega; la lógica de negocio va en `app
 | `requireUser(roles?)` | `@/modules/identidad/service` | 401 sin sesión, 403 sin rol |
 | `currentUser()` | idem | Usuario opcional (visitante permitido) |
 | `rateLimit(request, grupo, max)` | `@/lib/rate-limit` | Redis con respaldo en memoria; ventana de 60 s |
-| `serial(fn)` | `@/modules/pedidos/service` | Transacción `Serializable` con 2 reintentos ante `P2034` |
+| `serial(fn)` | `@/lib/transaction` | Transacción `Serializable` con 2 reintentos ante `P2034` |
 | `event(tx, tipo, id, titulo, destinatarios)` | `@/modules/notificaciones/service` | Outbox + notificación en la **misma** transacción |
 | Esquemas Zod | `@restaurant/contracts` | Contratos compartidos cliente/servidor |
 

@@ -1,6 +1,6 @@
-# Arquitectura propuesta
+# Arquitectura del proyecto
 
-Estado: arquitectura confirmada e implementación inicial. Fecha: 19 de noviembre de 2026. El alcance verificado y las tareas productivas pendientes se registran en [DESARROLLO.md](DESARROLLO.md).
+Estado: arquitectura implementada y ampliada el 25 de noviembre de 2026 conservando Next.js. El alcance, las adaptaciones y la verificación se registran en [IMPLEMENTACION_ARQUITECTURA.md](IMPLEMENTACION_ARQUITECTURA.md). Por decisión del usuario se opera con ticket interno; las conexiones fiscales, impresora física y dominio se activarán cuando se definan.
 
 ## Stack y responsabilidades
 
@@ -10,12 +10,12 @@ Monolito modular en TypeScript, con proceso web y worker independiente compartie
 |---|---|---|
 | Web y servidor | React + Next.js App Router + TypeScript | Páginas públicas renderizadas y paneles interactivos; dominio fuera de componentes |
 | Runtime/paquetes | Node.js 24 + npm workspaces | Lockfile compartido y versiones verificadas al construir |
-| UI | Tailwind CSS + shadcn/ui | Componentes personalizables y patrones accesibles; comprobar resultado con teclado y lectores |
-| Iconos/toasts | Lucide React y toast de shadcn/ui | Coherencia visual; toast complementa bandeja persistente |
-| Formularios | React Hook Form + Zod | Formularios y contratos validados también en servidor |
-| Datos en cliente | TanStack Query | Consultas, invalidación y reconsulta en paneles; evitar duplicar estado servido por Next.js |
-| Estado local | Context/reducer inicialmente | Carrito/preferencias; Zustand solo ante necesidad concreta |
-| Tablas/reportes | TanStack Table y Recharts al construir esos módulos | Paginación de servidor y gráficos con alternativa tabular |
+| UI | Tailwind CSS, Button compartido y componentes propios | Patrones de composición con Slot/CVA; panel lateral mediante dialog nativo |
+| Iconos y avisos | Lucide React, bandeja persistente y mensajes de estado | Iconos funcionales y avisos accesibles con SSE |
+| Formularios | Formularios React/HTML + Zod | Validación de contratos en servidor; sin React Hook Form instalado |
+| Datos en cliente | fetch mediante lib/client.ts + hooks React | Reconsulta tras mutaciones y eventos; sin TanStack Query instalado |
+| Estado local | Hooks React y carrito persistido por mesa | Estado limitado a cada componente; sin Zustand |
+| Tablas/reportes | HTML semántico, usePaged/Pagination y CSV | Paginación local sobre consultas acotadas; sin TanStack Table ni Recharts |
 | Identidad | Sesiones opacas de servidor y bcrypt | Tokens hasheados, cookie HttpOnly, revocación y recuperación por correo |
 | Persistencia | PostgreSQL + Prisma ORM | Integridad, transacciones y esquema versionado |
 | Caché | Redis | Catálogo/configuración pública con TTL; sin autoridad sobre precios/pagos |
@@ -23,7 +23,7 @@ Monolito modular en TypeScript, con proceso web y worker independiente compartie
 | Tiempo real | SSE + comandos HTTP | Servidor → navegador, con reconexión y recuperación |
 | Entrada pública | Nginx + TLS | Proxy inverso, límites y acceso único |
 | Entornos | Docker Compose y CI/CD | Desarrollo, staging y producción aislados |
-| Calidad | ESLint, formateador, Vitest y Playwright | Tipos, dominio, integración y flujos completos |
+| Calidad | TypeScript, Vitest y Playwright | Tipos y código sin referencias locales sobrantes; dominio, integración y navegador |
 
 Selección orientada al restaurante, evitando librerías duplicadas. Fijar versiones estables y compatibles en lockfile al implementar; este documento no ordena instalar automáticamente la última versión.
 
@@ -52,11 +52,17 @@ flowchart LR
 
 Nginx será el único servicio publicado en producción: 443 y, si corresponde, 80 para redirección/validación TLS. Next.js, PostgreSQL y Redis en red privada sin `ports` hacia Internet. Administración de base por túnel/VPN o acceso local restringido.
 
+**Implementado (2026-11-24), por ahora solo HTTP:** `compose.yml` levanta Nginx (único puerto publicado, `127.0.0.1:8080` por defecto), web (Next.js standalone), worker, `migrate` (migraciones al arrancar), PostgreSQL y dos Redis. Usa tres redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida: web, worker, base y Redis) y `salida` (web y worker hacia SMTP/Google). `compose.dev.yml` solo abre PostgreSQL y Redis en `127.0.0.1` para desarrollar con `npm run dev`; nunca se usa en producción. Nginx resuelve `web` con el DNS interno de Docker (`resolver 127.0.0.11`), así que tolera que el contenedor se recree.
+
 «Ocultar puertos» significa evitar su publicación y filtrar red, no solo quitar números de URLs. Complementar proxy con firewall, credenciales y mínimo privilegio. Next.js recomienda proxy inverso al autohospedar; para SSE deshabilitar buffering en ruta de eventos y ajustar timeouts/heartbeats. [Guía oficial](https://nextjs.org/docs/app/guides/self-hosting).
 
 Worker → web representa señal interna autenticada o distribución mediante Redis; eventos reconstruibles desde PostgreSQL. Con varias instancias, distribuir señales sin depender de memoria local.
 
 ## Módulos
+
+`modules/administracion/panel.tsx` coordina sesión, navegación y actualización. Las vistas se ubican en su dominio: `identidad/access.tsx`, `identidad/users-view.tsx`, `pedidos/orders-view.tsx`, `catalogo/catalog-admin.tsx`, `inventario/inventory-view.tsx`, `reclamaciones/feedback-view.tsx` y `reportes/overview.tsx`. Caja conserva sus componentes propios. No se concentra toda la interfaz en el coordinador.
+
+Infraestructura compartida de servidor: `lib/transaction.ts` contiene `serial()` y sus reintentos; `lib/actor.ts` define el actor autorizado. `pedidos/order-model.ts` contiene la proyección segura, el include Prisma y los estados cobrables. Los servicios de cuentas, caja y configuración consumen esas piezas sin importar el servicio de creación de pedidos. Una prueba de arquitectura detecta dependencias circulares de ejecución.
 
 Identidad/permisos; catálogo; salón; pedidos/comandas; caja; fidelización; atención al consumidor (libro, sugerencias y valoraciones separados); notificaciones; administración/reportes/auditoría.
 
