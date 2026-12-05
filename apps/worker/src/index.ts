@@ -5,6 +5,7 @@ import { createHash, createDecipheriv } from "node:crypto";
 import { validationAlerts, pickupAlerts } from "./alerts";
 import { maintenance } from "./maintenance";
 import { deliverExternal } from "./external";
+import { sunatTick } from "./sunat/process";
 
 const url = new URL(process.env.REDIS_QUEUE_URL || "redis://127.0.0.1:56380");
 const connection = { host: url.hostname, port: Number(url.port || 6379), username: url.username || undefined, password: url.password || undefined, ...(url.protocol === "rediss:" ? { tls: {} } : {}) };
@@ -81,7 +82,15 @@ const timer = setInterval(async () => {
   try { await dispatch(); } catch (error) { console.error("dispatcher_error", error instanceof Error ? error.name : "unknown"); }
   finally { busy = false; }
 }, 3000);
+// Cola SUNAT: reenvíos con espera progresiva y reconciliación de envíos sin respuesta.
+let sunatBusy = false;
+const sunatTimer = setInterval(async () => {
+  if (sunatBusy) return;
+  sunatBusy = true;
+  try { await sunatTick(); } catch (error) { console.error("sunat_tick_error", error instanceof Error ? error.name : "unknown"); }
+  finally { sunatBusy = false; }
+}, 30_000);
 console.log("Worker activo: outbox y recordatorios de recogida");
-async function stop() { clearInterval(timer); await worker.close(); await queue.close(); await db.$disconnect(); process.exit(0); }
+async function stop() { clearInterval(timer); clearInterval(sunatTimer); await worker.close(); await queue.close(); await db.$disconnect(); process.exit(0); }
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);

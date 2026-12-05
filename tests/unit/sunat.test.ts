@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import forge from "node-forge";
 import JSZip from "jszip";
 import { montoEnLetras } from "../../apps/worker/src/sunat/letras";
-import { buildQrText, buildUblInvoice, type SunatSnapshot } from "../../apps/worker/src/sunat/ubl";
+import { buildQrText, buildUblCreditNote, buildUblInvoice, documentAmounts, type SunatSnapshot } from "../../apps/worker/src/sunat/ubl";
 import { loadPfxBuffer, signUblXml } from "../../apps/worker/src/sunat/sign";
-import { buildSendBillEnvelope, parseSendBillResponse, zipSignedXml } from "../../apps/worker/src/sunat/soap";
+import { buildSendBillEnvelope, faultNumber, parseSendBillResponse, SunatFault, zipSignedXml } from "../../apps/worker/src/sunat/soap";
 
 function createTestPfx(password: string): Buffer {
   const keys = forge.pki.rsa.generateKeyPair(2048);
@@ -133,7 +133,8 @@ describe("SUNAT directo (SEE – Del Contribuyente)", () => {
     });
     expect(envelope).toContain("<wsse:Username>20123456789MODDATOS</wsse:Username>");
     expect(envelope).toContain("<fileName>20123456789-01-F001-00000007.zip</fileName>");
-  });
+    // Generar la clave RSA en JavaScript tarda un tiempo aleatorio: bajo carga puede pasar de 5 s.
+  }, 30_000);
 
   it("parsea correctamente un CDR aceptado, un CDR rechazado y un SOAP Fault", async () => {
     const makeSoapWithCdr = async (code: string, description: string) => {
@@ -164,6 +165,47 @@ describe("SUNAT directo (SEE – Del Contribuyente)", () => {
     expect(rejected.cdrCode).toBe("2335");
 
     const faultSoap = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><soap:Fault><faultcode>soap-env:Client.0100</faultcode><faultstring>El sistema no puede responder su solicitud</faultstring></soap:Fault></soap:Body></soap:Envelope>`;
-    await expect(parseSendBillResponse(faultSoap)).rejects.toThrow("SUNAT SOAP Fault");
+    await expect(parseSendBillResponse(faultSoap)).rejects.toMatchObject({ code: 100 });
+    await expect(parseSendBillResponse(faultSoap)).rejects.toBeInstanceOf(SunatFault);
+
+    // 4000+ = aceptado con observaciones.
+    expect((await parseSendBillResponse(await makeSoapWithCdr("4252", "Observación"))).accepted).toBe(true);
+  });
+
+  it("extrae el código numérico del SOAP Fault", () => {
+    expect(faultNumber("soap-env:Client.1033", "")).toBe(1033);
+    expect(faultNumber("soap-env:Server", "0109 El servicio no está disponible")).toBe(109);
+    expect(faultNumber("", "")).toBeNull();
+  });
+
+  it("la propina no va al comprobante y el recargo al consumo es un cargo sin IGV (código 46)", () => {
+    // Consumo 118.00 con IGV + recargo 10.00 + propina 5.00 = 133.00 cobrados.
+    const a = documentAmounts({ ...baseSnapshot, total: "133.00", serviceCharge: "10.00", tip: "5.00" });
+    expect(a).toMatchObject({ saleCents: 11800, taxableBaseCents: 10000, taxCents: 1800, serviceCents: 1000, payableCents: 12800 });
+    const xml = buildUblInvoice({ type: "FACTURA", series: "F001", number: 1, createdAt: new Date("2026-12-05T15:00:00Z"), snapshot: { ...baseSnapshot, total: "133.00", serviceCharge: "10.00", tip: "5.00" } }).xml;
+    expect(xml).toContain(">46</cbc:AllowanceChargeReasonCode>");
+    expect(xml).toContain('<cbc:ChargeTotalAmount currencyID="PEN">10.00</cbc:ChargeTotalAmount>');
+    expect(xml).toContain('<cbc:PayableAmount currencyID="PEN">128.00</cbc:PayableAmount>');
+    expect(xml).toContain('<cbc:TaxAmount currencyID="PEN">18.00</cbc:TaxAmount>');
+    expect(xml).not.toContain("Recargo de servicio / otros cargos");
+  });
+
+  it("el descuento reduce la base imponible (código 02) y los totales cuadran al céntimo", () => {
+    // Líneas 118.00, descuento 18.00 → venta 100.00 con IGV: base 84.75, IGV 15.25.
+    const a = documentAmounts({ ...baseSnapshot, total: "100.00", discount: "18.00" });
+    expect(a.taxableBaseCents + a.taxCents).toBe(10000);
+    expect(a).toMatchObject({ linesBaseCents: 10000, taxableBaseCents: 8475, discountBaseCents: 1525, taxCents: 1525 });
+  });
+
+  it("nota de crédito: referencia al comprobante, motivo del catálogo 09 y serie con la misma letra", () => {
+    const input = { series: "FC01", number: 3, createdAt: new Date("2026-12-05T15:00:00Z"), snapshot: baseSnapshot, referenceType: "FACTURA" as const, referenceSeries: "F001", referenceNumber: 7, reasonCode: "01", reason: "Anulación de la operación" };
+    const built = buildUblCreditNote(input);
+    expect(built.typeCode).toBe("07");
+    expect(built.fileName).toBe("20123456789-07-FC01-00000003");
+    expect(built.xml).toContain("<CreditNote");
+    expect(built.xml).toContain("<cbc:ReferenceID>F001-00000007</cbc:ReferenceID>");
+    expect(built.xml).toContain(">01</cbc:ResponseCode>");
+    expect(built.xml).toContain("<cac:CreditNoteLine>");
+    expect(() => buildUblCreditNote({ ...input, series: "BC01" })).toThrow(/empezar con F/);
   });
 });

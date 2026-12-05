@@ -10,7 +10,7 @@ import { saveTableLayout } from "@/modules/mesas/layout-service";
 import { db } from "@restaurant/database";
 import { createStaff, setPin } from "@/modules/identidad/staff";
 import { operationalReports, reportCsv } from "@/modules/reportes/service";
-import { documents, documentXml, issueDocument, queuePrint, retryDocument, integrationStatus } from "@/modules/caja/documents";
+import { documents, documentXml, issueCreditNote, issueDocument, queuePrint, retryDocument, integrationStatus } from "@/modules/caja/documents";
 import { undoItem } from "@/modules/pedidos/undo";
 import { refundPayment } from "@/modules/caja/refunds";
 import { financeData } from "@/modules/caja/finance-data";
@@ -42,6 +42,7 @@ async function route(request: Request, context: { params: Promise<{ path: string
       return new Response(file.content, { headers: { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": `attachment; filename="${file.fileName}"`, "Cache-Control": "no-store" } });
     }
     if (parts[0] === "documents" && parts[2] === "retry" && method === "POST") return json(await retryDocument(z.cuid().parse(parts[1]), actor));
+    if (parts[0] === "documents" && parts[2] === "credit-note" && method === "POST") return json(await issueCreditNote(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor), 201);
     if (parts[0] === "print" && parts[1] && method === "POST") return json(await queuePrint(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor), 201);
     if (["reports", "reports.csv"].includes(path) && method === "GET") {
       const url = new URL(request.url);

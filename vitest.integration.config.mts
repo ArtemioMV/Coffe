@@ -9,7 +9,8 @@ export default defineConfig({
     environment: "node",
     globalSetup: ["tests/integration/global-setup.ts"],
     setupFiles: ["tests/integration/setup-env.ts"],
-    pool: "forks",
+    // vmForks: ver vitest.config.mts (los pools forks/threads fallan en Windows + Node 24).
+    pool: "vmForks",
     fileParallelism: false,
     testTimeout: 30_000,
     hookTimeout: 180_000

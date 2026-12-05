@@ -80,7 +80,13 @@ export async function saveMaster(kind: string, input: unknown, actor: Actor, key
       await tx.preparationRecipe.createMany({ data: data.items.map(i => ({ ...i, preparationId: data.preparationId })) });
       result = { ok: true };
     } else if (kind === "series") {
-      const data = z.object({ type: z.enum(["TICKET", "BOLETA", "FACTURA"]), series: z.string().regex(/^[A-Z][A-Z0-9]{2,9}$/) }).parse(input);
+      // SUNAT: serie de 4 caracteres; boleta empieza con B, factura con F; la nota de crédito usa la
+      // letra del comprobante que anula. El ticket interno no va a SUNAT.
+      const data = z.object({ type: z.enum(["TICKET", "BOLETA", "FACTURA", "NOTA_CREDITO"]), series: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9]{2,9}$/, "Serie inválida") })
+        .refine(d => d.type !== "BOLETA" || /^B[A-Z0-9]{3}$/.test(d.series), { message: "La serie de boleta tiene 4 caracteres y empieza con B (ej. B001)", path: ["series"] })
+        .refine(d => d.type !== "FACTURA" || /^F[A-Z0-9]{3}$/.test(d.series), { message: "La serie de factura tiene 4 caracteres y empieza con F (ej. F001)", path: ["series"] })
+        .refine(d => d.type !== "NOTA_CREDITO" || /^[BF][A-Z0-9]{3}$/.test(d.series), { message: "La serie de nota de crédito tiene 4 caracteres y empieza con B (anula boletas) o F (anula facturas), ej. BC01", path: ["series"] })
+        .parse(input);
       result = await tx.documentSeries.create({ data });
     } else throw new HttpError(404, "Recurso de administración no reconocido");
     await tx.auditLog.create({ data: { actorId: actor.id, action: `${kind}.save`, resource: base.id || kind } });

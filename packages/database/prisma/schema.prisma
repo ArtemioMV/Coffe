@@ -503,9 +503,24 @@ model IssuedDocument {
   xmlSigned String?
   cdrXml String?
   error String?
+  /// "beta" o "prod": un documento beta nunca se envía a producción.
+  environment String @default("beta")
+  sendAttempts Int @default(0)
+  sentAt DateTime? @db.Timestamptz(3)
+  nextAttemptAt DateTime? @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  /// Nota de crédito: documento afectado, código del catálogo 09 y motivo.
+  relatedDocumentId String?
+  relatedDocument IssuedDocument? @relation("CreditNotes", fields: [relatedDocumentId], references: [id], onDelete: Restrict)
+  creditNotes IssuedDocument[] @relation("CreditNotes")
+  noteReasonCode String?
+  noteReason String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   @@unique([series, number])
   @@index([attentionId])
+  @@index([status, nextAttemptAt])
+  @@index([relatedDocumentId])
 }
 
 model OperationalAlert {
@@ -573,6 +588,8 @@ model AuditLog {
   actorId   String
   action    String
   resource  String
+  /// Datos de contexto de la acción (sin secretos ni datos personales innecesarios).
+  detail    Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
 }

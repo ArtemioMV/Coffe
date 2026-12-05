@@ -359,6 +359,11 @@ td .order-actions { margin: 0; min-width: 200px; }
 .thermal-ticket small { font-size: 11px; color: #000; }
 .ticket-disclaimer { border-top: 1px dashed #000; margin-top: 8px; padding-top: .65rem; font-weight: 700; }
 .ticket-thanks { margin-top: 8px; text-align: center; }
+/* Comprobante electrónico: QR oficial, resumen (hash) y marca de prueba en beta. */
+.ticket-qr { width: 30mm; margin: 8px auto 4px; }
+.ticket-qr svg { display: block; width: 100%; height: auto; }
+.ticket-hash { font-size: 10px; text-align: center; word-break: break-all; }
+.ticket-test-mark { border: 1px solid #000; padding: 4px; text-align: center; font-weight: 700; }
 
 .qr-print {
   position: relative;

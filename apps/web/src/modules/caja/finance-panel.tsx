@@ -10,11 +10,12 @@ import { methodLabel } from "./payment-form";
 type Data = {
   accounts: { id: string; tableName: string; status: string }[];
   series: { id: string; type: string; series: string }[];
-  documents: { id: string; series: string; number: number; type: string; status: string; providerReference: string | null; cdrDescription?: string | null; hasXml?: boolean; hasCdr?: boolean; error: string | null }[];
+  documents: { id: string; series: string; number: number; type: string; status: string; environment: string; providerReference: string | null; cdrDescription?: string | null; hasXml?: boolean; hasCdr?: boolean; annulled?: boolean; error: string | null }[];
   payments: { id: string; amount: string; method: string; order: { number: number }; refunds: { amount: string }[] }[];
   integrations: { fiscal: boolean; sunatDirect?: boolean; sunatEnv?: string; printing: boolean };
 };
-const docStatus: Record<string, string> = { ISSUED: "Emitido", PENDING: "Pendiente", FAILED: "Falló", REJECTED: "Rechazado", INTERNAL: "Interno" };
+const docStatus: Record<string, string> = { ISSUED: "Aceptado por SUNAT", PENDING: "Por enviar", UNKNOWN: "Por confirmar con SUNAT", REVIEW: "Revisar", FAILED: "Falló (corregir y reintentar)", REJECTED: "Rechazado", INTERNAL: "Interno" };
+const docType: Record<string, string> = { TICKET: "Ticket", BOLETA: "Boleta", FACTURA: "Factura", NOTA_CREDITO: "Nota de crédito" };
 
 /** Documentos de venta y reembolsos: lista paginada; emitir y reembolsar en paneles laterales. */
 export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refresh?: number; onMutate?: () => void }) {
@@ -135,14 +136,50 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
                 <tbody>
                   {documents.pageItems.map(d => (
                     <tr key={d.id}>
-                      <td><strong>{d.type} {d.series}-{d.number}</strong></td>
-                      <td>{docStatus[d.status] ?? d.status}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
+                      <td><strong>{docType[d.type] ?? d.type} {d.series}-{d.number}</strong>{d.environment === "beta" && d.type !== "TICKET" && <small>Prueba (beta), sin valor tributario</small>}</td>
+                      <td>{d.annulled ? "Anulado con nota de crédito" : docStatus[d.status] ?? d.status}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
                       <td>{d.providerReference ?? "—"}</td>
                       <td>
                         <div className="order-actions">
+                          {d.type !== "TICKET" && <a className="text-link" href={`/panel/documento/${d.id}`}>Ver comprobante</a>}
                           {d.hasXml && <a className="text-link" href={`/api/v1/operations/documents/${d.id}/xml`}>XML</a>}
                           {d.hasCdr && <a className="text-link" href={`/api/v1/operations/documents/${d.id}/cdr`}>CDR</a>}
-                          {["FAILED", "REJECTED"].includes(d.status) && <Button variant="outline" disabled={busy} onClick={() => void action(`retry-${d.id}`, `documents/${d.id}/retry`, {})}>Reintentar</Button>}
+                          {d.status === "FAILED" && <Button variant="outline" disabled={busy} onClick={() => void action(`retry-${d.id}`, `documents/${d.id}/retry`, {})}>Reintentar</Button>}
+                          {user.role === "ADMIN" && d.status === "ISSUED" && ["BOLETA", "FACTURA"].includes(d.type) && !d.annulled && (
+                            <PanelButton label="Anular" title={`Anular ${docType[d.type]} ${d.series}-${d.number}`} description="Se emite una nota de crédito por el total. El comprobante queda anulado cuando SUNAT acepta la nota." modal>
+                              {close => (
+                                <form
+                                  onChange={() => { delete keys.current[`nc-${d.id}`]; }}
+                                  onSubmit={e => {
+                                    e.preventDefault();
+                                    const f = new FormData(e.currentTarget);
+                                    void action(`nc-${d.id}`, `documents/${d.id}/credit-note`, { seriesId: f.get("seriesId"), reasonCode: f.get("reasonCode"), reason: f.get("reason") }, close);
+                                  }}
+                                >
+                                  <label>
+                                    Serie de la nota de crédito
+                                    <select name="seriesId" required>
+                                      <option value="">Selecciona</option>
+                                      {data.series.filter(s => s.type === "NOTA_CREDITO" && s.series.startsWith(d.type === "FACTURA" ? "F" : "B")).map(s => <option key={s.id} value={s.id}>{s.series}</option>)}
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Motivo
+                                    <select name="reasonCode" required defaultValue="01">
+                                      <option value="01">Anulación de la operación</option>
+                                      <option value="02">Anulación por error en el RUC</option>
+                                      <option value="06">Devolución total</option>
+                                    </select>
+                                  </label>
+                                  <label>Detalle<input name="reason" minLength={5} maxLength={250} required /></label>
+                                  <div className="order-actions">
+                                    <Button className="button-primary">Emitir nota de crédito</Button>
+                                    <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+                                  </div>
+                                </form>
+                              )}
+                            </PanelButton>
+                          )}
                         </div>
                       </td>
                     </tr>
