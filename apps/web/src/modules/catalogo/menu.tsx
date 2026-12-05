@@ -12,6 +12,7 @@ import { OrderPanel } from "./order-panel";
 import { CheckoutForm } from "./checkout-form";
 import { OrderBar } from "./order-bar";
 import { GuestAccount } from "@/modules/cuentas/guest-account";
+import { SkeletonCards } from "@/components/skeleton";
 
 /** «mine»: el usuario conectado es el mozo de esta atención (o administración); su pedido va directo a cocina. */
 type TableInfo = { name: string; zone: string; open: boolean; ordering: boolean; mine?: boolean; otherWaiter?: boolean; id?: string };
@@ -214,7 +215,7 @@ export function Menu({ tableToken }: { tableToken: string }) {
             )}
           </div>
 
-          {loading && <p className="empty-state">Cargando la carta…</p>}
+          {loading && <SkeletonCards count={4} label="Cargando la carta…" />}
           {!loading && !products.length && (
             <p className="empty-state">La carta todavía no tiene platos publicados.</p>
           )}

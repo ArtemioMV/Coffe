@@ -4,7 +4,7 @@ import { db } from "@restaurant/database";
 import { assert, HttpError } from "@/lib/http";
 import { serial } from "@/lib/transaction";
 import { type Actor } from "@/lib/actor";
-import { safeUser, session } from "./service";
+import { issueSession, safeUser, setSessionCookie } from "./service";
 
 /** Fallos de PIN seguidos antes de bloquear y duración del bloqueo. */
 export const PIN_MAX_FAILURES = 5;
@@ -41,8 +41,18 @@ export async function loginPin(input: unknown) {
     if (locked.count) await db.auditLog.create({ data: { actorId: user.id, action: "staff.pin.locked", resource: user.id, detail: { failures: PIN_MAX_FAILURES } } });
   }
   assert(user && allowed && valid, 401, "Correo o PIN inválidos");
-  await db.user.update({ where: { id: user.id }, data: { pinFailures: 0, pinLockedUntil: null } });
-  await session(user.id); return safeUser(user);
+  // La comparación se hizo con el PIN leído al inicio. Si administración lo cambió (o desactivó la cuenta) mientras
+  // tanto, setPin ya borró las sesiones: no se debe crear una nueva con el PIN revocado. Se vuelve a leer dentro de
+  // la misma transacción serializable que crea la sesión; si setPin se cruza, una de las dos se reintenta y la
+  // relectura ve el cambio. La cookie se escribe solo después del commit.
+  const issued = await serial(async tx => {
+    const fresh = await tx.user.findUnique({ where: { id: user.id }, select: { active: true, role: true, pinHash: true } });
+    assert(fresh?.active && fresh.pinHash === user.pinHash && !["CUSTOMER", "ADMIN"].includes(fresh.role), 401, "Correo o PIN inválidos");
+    await tx.user.update({ where: { id: user.id }, data: { pinFailures: 0, pinLockedUntil: null } });
+    return issueSession(tx, user.id);
+  });
+  await setSessionCookie(issued);
+  return safeUser(user);
 }
 /** Hash de relleno para comparar con el mismo costo cuando no hay PIN real que comparar. */
 const DUMMY_HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYH.jhSu7mMbn5W4KNc9UGcGfk5vPf2a";

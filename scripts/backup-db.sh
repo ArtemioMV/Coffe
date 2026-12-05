@@ -9,6 +9,13 @@ while :; do
       mv "$file.tmp" "$file"
       date -u +%s >/backups/last-success
       echo 'Respaldo diario guardado y archivo verificado'
+      retention="${BACKUP_RETENTION_DAYS:-30}"
+      case "$retention" in
+        ''|*[!0-9]*) retention=30 ;;
+      esac
+      if [ "$retention" -gt 0 ]; then
+        find /backups -maxdepth 1 -type f -name 'restaurant-*.dump' -mtime "+$retention" -delete 2>/dev/null || true
+      fi
     else
       echo 'Fallo en respaldo; se reintentará'
     fi

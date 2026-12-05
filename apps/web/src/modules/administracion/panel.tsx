@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2 } from "lucide-react";
+import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, mutation, sessionExpired, SESSION_EVENT, User, Order, Table, Notice } from "@/lib/client";
 import { brandAssets } from "@/lib/brand";
@@ -21,6 +21,7 @@ import { FeedbackView } from "@/modules/reclamaciones/feedback-view";
 import { UsersView } from "@/modules/identidad/users-view";
 import { ReportsView } from "@/modules/reportes/overview";
 import { ProfileView } from "@/modules/identidad/profile-view";
+import { SkeletonCards } from "@/components/skeleton";
 
 const tabLabels: Record<string, string> = {
   cash: "Caja",
@@ -79,6 +80,9 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [lastSync, setLastSync] = useState("");
+  const [liveToast, setLiveToast] = useState<Notice | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sound, setSound] = useState(false);
   const soundRef = useRef(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
@@ -88,7 +92,28 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
     setCanFullscreen(Boolean(document.fullscreenEnabled));
     const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowNotices(false);
+        setLiveToast(null);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const search = document.querySelector<HTMLInputElement>(".workspace-main input[type='search'], .workspace-main .search-field input");
+        if (search) {
+          e.preventDefault();
+          search.focus();
+          search.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   async function toggleFullscreen() {
@@ -136,6 +161,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
         }).catch(() => {});
       }
       setDataStatus("ready");
+      setLastSync(new Date().toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     } catch (e) {
       if (request !== latestLoad.current) return;
       if (sessionExpired(e)) fail(e);
@@ -173,6 +199,9 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
           const notice = JSON.parse(message.data) as Notice;
           if (!known.current.has(notice.id)) {
             known.current.add(notice.id);
+            setLiveToast(notice);
+            if (toastTimer.current) clearTimeout(toastTimer.current);
+            toastTimer.current = setTimeout(() => setLiveToast(null), 4500);
             if (soundRef.current && audio.current) {
               const play = () => {
                 const key = `notice-sound:${notice.id}`;
@@ -327,7 +356,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
                     : "reconnecting"
                 }`}
               />
-              {dataStatus === "unavailable" ? "Datos sin actualizar" : connection}
+              {dataStatus === "unavailable" ? "Datos sin actualizar" : `${connection}${lastSync ? ` · ${lastSync}` : ""}`}
             </span>
           </div>
 
@@ -390,9 +419,10 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
           onRead={id => void run(() => mutation(`notifications/${id}`, {}, "PATCH"))}
         />
 
-        {activeTab === "cash" && dataStatus === "loading" && <p className="workspace-message" role="status">Cargando caja…</p>}
+        <div key={activeTab} className="workspace-stage">
+        {activeTab === "cash" && dataStatus === "loading" && <SkeletonCards count={3} label="Cargando caja…" />}
         {activeTab === "cash" && dataStatus === "ready" && <CashDesk orders={orders} user={user} run={run} busy={busy} refresh={refresh} />}
-        {activeTab === "orders" && dataStatus === "loading" && <p className="workspace-message" role="status">Cargando pedidos…</p>}
+        {activeTab === "orders" && dataStatus === "loading" && <SkeletonCards count={4} label="Cargando pedidos…" />}
         {activeTab === "orders" && dataStatus === "ready" && <OrdersView orders={orders} tables={tables} user={user} run={run} busy={busy} />}
         {activeTab === "tables" && (
           <TablesView
@@ -420,6 +450,18 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
               window.dispatchEvent(new Event(SESSION_EVENT));
             }}
           />
+        )}
+        </div>
+        {liveToast && (
+          <div className="sync-toast" role="status" aria-live="polite">
+            <div className="sync-toast-body">
+              <strong>{liveToast.title}</strong>
+              {liveToast.body && <p>{liveToast.body}</p>}
+            </div>
+            <button type="button" className="sync-toast-close" aria-label="Cerrar aviso" onClick={() => setLiveToast(null)}>
+              <X size={15} aria-hidden />
+            </button>
+          </div>
         )}
       </div>
     </div>

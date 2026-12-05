@@ -1,15 +1,15 @@
 .kitchen-overview { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.4rem; }
 .kitchen-overview > div { display: flex; gap: .45rem; align-items: center; color: var(--ink-secondary); font-size: .85rem; }
 .kitchen-overview > div svg { color: var(--carmine); }
-.kitchen-overview strong { font-size: 1.35rem; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
-.kitchen-station-tabs { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem; background: var(--cream); border: 1px solid var(--line); border-radius: 8px; }
+.kitchen-overview strong { font-size: 1.15rem; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
+.kitchen-station-tabs { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
 .kitchen-station-tabs button { display: inline-flex; align-items: center; gap: .3rem; min-height: calc(var(--control-height) - .4rem - 2px); padding: .15rem .75rem; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: var(--control-text); font-weight: 600; transition: background-color .15s, color .15s; }
 .kitchen-station-tabs button:hover:not(.active) { color: var(--brand-ink); background: var(--paper); }
 .kitchen-station-tabs button.active { background: var(--carmine); color: #fff; }
 .kitchen-station-tabs button.active svg { color: #fff; }
 .kitchen-search { flex: 1 1 14rem; max-width: 26rem; min-width: 0; margin: 0 0 0 auto; }
 .kitchen-divider { margin: .85rem 0; }
-.kitchen-consolidated { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem; margin-bottom: .9rem; padding: .6rem .85rem; background: var(--cream); border: 1px solid var(--line); border-radius: 10px; }
+.kitchen-consolidated { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem; margin-bottom: .9rem; padding: .55rem .8rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
 .consolidated-label { font-size: .78rem; font-weight: 700; color: var(--brand-ink); white-space: nowrap; }
 .consolidated-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .consolidated-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .55rem; border-radius: 999px; background: var(--paper); border: 1px solid var(--line-strong); font-size: .8rem; color: var(--ink); }
@@ -38,14 +38,14 @@
   display: flex;
   align-items: center;
   gap: .5rem;
-  padding: .9rem;
+  padding: .7rem .85rem;
   border-bottom: 1px solid var(--line);
   color: var(--carmine);
 }
 
 .kitchen-lane-header h2 {
   margin: 0;
-  font: 700 1rem system-ui, sans-serif;
+  font: 700 .92rem system-ui, sans-serif;
   color: inherit;
 }
 

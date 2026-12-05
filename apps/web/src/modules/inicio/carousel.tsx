@@ -53,6 +53,11 @@ export function Carousel({ slides }: { slides: Slide[] }) {
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
+      onKeyDown={e => {
+        if (count < 2) return;
+        if (e.key === "ArrowRight") setIndex(i => (i + 1) % count);
+        else if (e.key === "ArrowLeft") setIndex(i => (i - 1 + count) % count);
+      }}
     >
       <div className="carousel-track" style={{ transform: `translateX(-${index * 100}%)` }}>
         {slides.map((slide, i) => {
@@ -118,17 +123,22 @@ export function Carousel({ slides }: { slides: Slide[] }) {
       </div>
 
       {count > 1 && (
-        <div className="carousel-dots" role="group" aria-label="Diapositivas">
-          {slides.map((slide, i) => (
-            <button
-              key={slide.id}
-              type="button"
-              aria-label={`Ir a la diapositiva ${i + 1}: ${slide.title}`}
-              aria-current={i === index ? "true" : undefined}
-              onClick={() => setIndex(i)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="carousel-dots" role="group" aria-label="Diapositivas">
+            {slides.map((slide, i) => (
+              <button
+                key={slide.id}
+                type="button"
+                aria-label={`Ir a la diapositiva ${i + 1}: ${slide.title}`}
+                aria-current={i === index ? "true" : undefined}
+                onClick={() => setIndex(i)}
+              />
+            ))}
+          </div>
+          <div className={`carousel-progress ${hovered ? "is-paused" : ""}`} aria-hidden="true">
+            <span key={index} />
+          </div>
+        </>
       )}
     </section>
   );

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { randomBytes, createHash } from "node:crypto";
 import { compare, hash } from "bcryptjs";
-import { db, Role } from "@restaurant/database";
+import { db, Role, type Prisma } from "@restaurant/database";
 import { z } from "zod";
 import { assert } from "@/lib/http";
 import { secret, origin } from "@/lib/env";
@@ -23,12 +23,20 @@ export async function requireUser(roles?: Role[]) {
   assert(!roles || roles.includes(user.role) || (user.role === "SUPERVISOR" && roles.includes("WAITER")), 403, "No tienes permiso para esta operación");
   return user;
 }
-export async function session(userId: string) {
+export type IssuedSession = { token: string; maxAge: number };
+/** Crea la fila de sesión (dentro de la transacción que comprobó las credenciales). La cookie va aparte, tras el commit. */
+export async function issueSession(tx: Prisma.TransactionClient, userId: string): Promise<IssuedSession> {
   secret();
   const token = randomBytes(32).toString("base64url");
   const hours = Math.max(1, Math.min(Number(process.env.SESSION_HOURS || 12), 72));
-  await db.session.create({ data: { tokenHash: digest(token), userId, expiresAt: new Date(Date.now() + hours * 3600_000) } });
-  (await cookies()).set("restaurant_session", token, { httpOnly: true, secure: origin().startsWith("https:"), sameSite: "strict", path: "/", maxAge: hours * 3600 });
+  await tx.session.create({ data: { tokenHash: digest(token), userId, expiresAt: new Date(Date.now() + hours * 3600_000) } });
+  return { token, maxAge: hours * 3600 };
+}
+export async function setSessionCookie({ token, maxAge }: IssuedSession) {
+  (await cookies()).set("restaurant_session", token, { httpOnly: true, secure: origin().startsWith("https:"), sameSite: "strict", path: "/", maxAge });
+}
+export async function session(userId: string) {
+  await setSessionCookie(await issueSession(db, userId));
 }
 const credentials = z.object({ email: z.email().transform(v => v.toLowerCase()), password: z.string().min(1).max(100) });
 export async function login(input: unknown) {
@@ -37,7 +45,14 @@ export async function login(input: unknown) {
   // Hash de relleno para que una cuenta ausente también realice bcrypt.
   const valid = await compare(data.password, user?.passwordHash.replace(/^\$2y\$/, "$2b$") || "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYH.jhSu7mMbn5W4KNc9UGcGfk5vPf2a");
   assert(user?.active && valid, 401, "Correo o contraseña inválidos");
-  await session(user.id);
+  // bcrypt tarda: si en ese lapso cambiaron la contraseña o desactivaron la cuenta (lo que borra sus sesiones),
+  // no se crea una sesión nueva con la credencial vieja. Se vuelve a leer dentro de la transacción que la crea.
+  const issued = await serial(async tx => {
+    const fresh = await tx.user.findUnique({ where: { id: user.id }, select: { active: true, passwordHash: true } });
+    assert(fresh?.active && fresh.passwordHash === user.passwordHash, 401, "Correo o contraseña inválidos");
+    return issueSession(tx, user.id);
+  });
+  await setSessionCookie(issued);
   return safeUser(user);
 }
 export async function register(input: unknown) {

@@ -1,5 +1,6 @@
 "use client";
 import { EntityList } from "@/components/entity-list";
+import { SkeletonLines } from "@/components/skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, mutation, type User } from "@/lib/client";
 import { OperationForm } from "./form";
@@ -34,7 +35,7 @@ export function OperationsPanel({ user }: { user: User }) {
   return <div className="operation-panel" aria-busy={busy}>
     <nav className="order-actions" aria-label="Gestión del restaurante">{tabs.map(([id, label]) => <button className="button button-outline" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
     {message && <p role="status">{message}</p>}
-    {!data ? <p>Cargando operación…</p> : <fieldset className="operation-content" disabled={busy}>
+    {!data ? <SkeletonLines lines={4} label="Cargando operación…" /> : <fieldset className="operation-content" disabled={busy}>
       {tab === "purchases" && <PurchasesPanel data={data} execute={execute} />}
       {tab === "catalog" && <><section className="surface"><h2>Categorías y horarios</h2><CategoryOrder key={data.categories.map(c => `${c.id}:${c.version}`).join(",")} categories={data.categories} execute={execute} /><EntityList items={data.categories} getKey={c => c.id} entity="categoría" getLabel={c => <>{c.name} · Orden {c.position}</>} render={c => <><OperationForm title="Categoría" path="master/category" execute={execute} extra={{ id: c.id, version: c.version }} fields={[{ name: "name", label: "Nombre", value: c.name, required: true }, { name: "position", label: "Orden", type: "number", min: "0", value: c.position }, { name: "startTime", label: "Desde", type: "time", value: c.startTime || "" }, { name: "endTime", label: "Hasta", type: "time", value: c.endTime || "" }, { name: "active", label: "Activa", type: "checkbox", value: c.active }]} /></>} /></section><CatalogAdvanced data={data} execute={execute} /></>}
       {tab === "layout" && <LayoutPanel data={data} execute={execute} />}

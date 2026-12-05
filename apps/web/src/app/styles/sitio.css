@@ -8,9 +8,9 @@
   align-items: center;
   justify-content: space-between;
   gap: .75rem 1.25rem;
-  min-height: 64px;
-  padding: .5rem var(--page-gutter);
-  background: var(--cream);
+  min-height: 58px;
+  padding: .4rem var(--page-gutter);
+  background: var(--paper);
   color: var(--brand-ink);
   border-bottom: 2px solid var(--gold);
   box-shadow: var(--shadow-sm);
@@ -46,7 +46,7 @@
 }
 .site-header a:focus-visible, .site-header button:focus-visible { outline-color: var(--gold-deep); }
 
-.site-nav { display: flex; align-items: center; gap: .35rem; font-size: .875rem; font-weight: 600; }
+.site-nav { display: flex; align-items: center; gap: .3rem; font-size: var(--control-text); font-weight: 600; }
 .site-nav a, .nav-logout, .nav-user {
   display: inline-flex;
   align-items: center;

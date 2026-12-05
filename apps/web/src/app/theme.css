@@ -1,42 +1,42 @@
 :root {
-  /* Paleta campestre cajamarquina vibrante sobre lienzo casi blanco */
-  --carmine: #a31c2e;
-  --carmine-hover: #821423;
-  --carmine-soft: #fdf2f4;
-  --brand-ink: #52101a;
-  --gold: #e09f1f;
-  --gold-deep: #a46809;
-  --gold-light: #fef7e6;
-  --green: #1f7a44;
-  --green-hover: #175d33;
-  --green-light: #eef9f2;
-  --terracotta: #c9562b;
-  --terracotta-light: #fef3ee;
-  --teal: #1d6f8a;
-  --teal-light: #eef7fa;
+  /* Paleta campestre cajamarquina: carmín profundo, oro cálido y superficies limpias de alto contraste */
+  --carmine: #9e1b2c;
+  --carmine-hover: #7d1422;
+  --carmine-soft: #fceef0;
+  --brand-ink: #4a0e17;
+  --gold: #d9971a;
+  --gold-deep: #9a6308;
+  --gold-light: #fef6e4;
+  --green: #1d7440;
+  --green-hover: #155930;
+  --green-light: #ebf7f0;
+  --terracotta: #c45127;
+  --terracotta-light: #fdf1ec;
+  --teal: #1b6b85;
+  --teal-light: #ecf6f9;
 
-  /* Superficies limpias (marfil muy claro + blanco) y tintas cálidas */
-  --canvas: #fffdfa;
-  --cream: #faf7f2;
+  /* Lienzo alabastro cálido + tarjetas blancas nítidas */
+  --canvas: #f7f4ef;
+  --cream: #fbf9f5;
   --paper: #ffffff;
-  --surface-alt: #f7f3ec;
+  --surface-alt: #f3eee6;
   --ink: #221915;
   --ink-secondary: #4e4038;
   --muted: #6e6058;
-  --line: #e8e0d6;
-  --line-strong: #d5c9ba;
+  --line: #e4dbd0;
+  --line-strong: #cfc2b2;
   --red: #b91c1c;
 
   --page-gutter: clamp(1rem, 3.5vw, 3.5rem);
   --content-max: 1120px;
-  --section-space: clamp(2rem, 4vw, 3rem);
+  --section-space: clamp(1.75rem, 3.5vw, 2.75rem);
   --grid-gap: 1rem;
   /* Alto ÚNICO de todo control: botones, campos, selectores, filtros y pestañas (44 px en pantallas táctiles). */
   --control-height: 36px;
   --field-height: var(--control-height);
-  /* Texto único de controles y etiquetas. */
-  --control-text: .875rem;
-  --shadow-sm: 0 1px 3px rgba(34, 25, 21, 0.05);
-  --shadow-md: 0 4px 12px rgba(34, 25, 21, 0.07);
-  --shadow-lg: 0 8px 20px rgba(34, 25, 21, 0.09);
+  /* Texto único de controles y etiquetas (compacto y uniforme). */
+  --control-text: .8125rem;
+  --shadow-sm: 0 1px 3px rgba(34, 25, 21, 0.06);
+  --shadow-md: 0 4px 12px rgba(34, 25, 21, 0.08);
+  --shadow-lg: 0 8px 22px rgba(34, 25, 21, 0.11);
 }

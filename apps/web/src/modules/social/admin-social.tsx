@@ -6,9 +6,9 @@ import { api, mutation } from "@/lib/client";
 import type { SocialLinks, SocialSettings } from "./links";
 
 const fields = [
-  ["facebook", "Publicación o página de Facebook"],
   ["instagram", "Perfil de Instagram"],
   ["tiktok", "Perfil de TikTok"],
+  ["facebook", "Publicación o página de Facebook"],
   ["instagramPost", "Publicación pública de Instagram"],
   ["tiktokVideo", "Video público de TikTok"]
 ] as const satisfies ReadonlyArray<readonly [keyof SocialLinks, string]>;
@@ -91,8 +91,8 @@ export function AdminSocial({ busy, onError, run }: {
             </label>
           );
         })}
-        <div>
-          <Button type="submit" disabled={busy}>Guardar redes sociales</Button>
+        <div className="order-actions">
+          <Button type="submit" className="button-primary" disabled={busy}>Guardar redes sociales</Button>
         </div>
       </form>
       <p role="status">{saved ? "Redes sociales guardadas." : ""}</p>

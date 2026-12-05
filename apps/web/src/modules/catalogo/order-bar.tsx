@@ -16,7 +16,7 @@ export function OrderBar({ count, total, target }: { count: number; total: numbe
 
   if (!count || panelVisible) return null;
   return (
-    <a href={`#${target}`} className="order-bar">
+    <a key={count} href={`#${target}`} className="order-bar order-bar-bump">
       <span>Ver mi pedido · {count} {count === 1 ? "producto" : "productos"}</span>
       <strong>{money(total)}</strong>
     </a>

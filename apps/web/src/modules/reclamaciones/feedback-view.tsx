@@ -6,7 +6,7 @@ import { SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 
 type Run = (task: () => Promise<unknown>) => Promise<void>;
-type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string; deadline: { dueDate: string; overdue: boolean; businessDaysLeft: number } };
+type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string; deadline: { dueDate: string; overdue: boolean; businessDaysLeft: number; calendarMissing: boolean } };
 
 const claimStatus: Record<string, string> = { RECIBIDO: "Por responder", RESPONDIDO: "Respondida" };
 /** AAAA-MM-DD → DD/MM/AAAA (el vencimiento ya viene calculado en hora de Lima). */
@@ -44,8 +44,9 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
                 <td>{c.name}<small>{c.email}</small></td>
                 <td>{dateTime(c.createdAt)}</td>
                 <td>{c.response ? "—" : c.deadline.overdue
-                  ? <span className="badge status-rejected">Vencida · {day(c.deadline.dueDate)}</span>
-                  : `${day(c.deadline.dueDate)} · ${c.deadline.businessDaysLeft} día(s) hábil(es)`}</td>
+                  ? <span className="badge status-rejected">{c.deadline.calendarMissing ? "Pasó la fecha estimada" : "Vencida"} · {day(c.deadline.dueDate)}</span>
+                  : `${day(c.deadline.dueDate)} · ${c.deadline.businessDaysLeft} día(s) hábil(es)`}
+                  {!c.response && c.deadline.calendarMissing && <small>Estimado: faltan feriados en Configuración</small>}</td>
                 <td><span className={`badge ${c.response ? "status-ready" : "status-awaiting_waiter"}`}>{claimStatus[c.status] ?? c.status}</span></td>
                 <td><Button variant="outline" onClick={() => setOpen(c)}>{c.response ? "Ver hoja" : "Ver y responder"}</Button></td>
               </tr>

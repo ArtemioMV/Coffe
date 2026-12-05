@@ -44,13 +44,13 @@
 /* Detalle */
 .cash-detail { min-width: 0; }
 .cash-detail .info-banner { margin: 0 0 .8rem; font-size: .85rem; }
-.cash-lines { width: 100%; margin-bottom: .8rem; border-collapse: collapse; font-size: .875rem; }
+.cash-lines { width: 100%; margin-bottom: .8rem; border-collapse: collapse; font-size: var(--control-text); }
 .cash-lines th { padding: .35rem .4rem; border-bottom: 1px solid var(--line-strong); font-size: .75rem; font-weight: 600; color: var(--ink-secondary); text-align: left; }
 .cash-lines td { padding: .45rem .4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .cash-lines td small { display: block; color: var(--muted); }
 .cash-lines th:nth-child(n+2), .cash-lines td:nth-child(n+2) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.cash-totals { display: grid; gap: .25rem; max-width: 24rem; margin: 0 0 1rem auto; font-size: .875rem; }
+.cash-totals { display: grid; gap: .25rem; max-width: 24rem; margin: 0 0 1rem auto; font-size: var(--control-text); }
 .cash-totals div { display: flex; justify-content: space-between; gap: 1rem; }
 .cash-totals dt, .cash-totals dd { margin: 0; }
 .cash-totals dd { font-variant-numeric: tabular-nums; }
@@ -60,14 +60,14 @@
 
 .cash-payments { margin-bottom: 1rem; }
 .cash-payments h3 { margin: 0 0 .4rem; font-size: .9rem; }
-.cash-payments ul { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; }
+.cash-payments ul { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: var(--control-text); }
 .cash-payments li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
 .cash-payments li span:nth-child(2) { color: var(--muted); }
 .cash-payments strong { font-variant-numeric: tabular-nums; }
 
 .split-people { max-width: 9rem; }
 .split-parts { display: grid; gap: .3rem; margin: 0 0 .6rem; padding: 0; list-style: none; }
-.split-parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); font-size: .875rem; }
+.split-parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); font-size: var(--control-text); }
 .split-parts li.is-picked span { color: var(--muted); text-decoration: line-through; }
 .split-parts strong { font-variant-numeric: tabular-nums; }
 .cash-detail .payment-subform { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
@@ -83,10 +83,10 @@
 .report-block h3 { margin: 0 0 .6rem; font-size: 1rem; }
 .report-block-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
 .report-block-head h3 { margin: 0; }
-.report-empty { margin: 0; font-size: .875rem; color: var(--muted); }
-.report-alerts { margin: 0; padding-left: 1.1rem; font-size: .875rem; }
+.report-empty { margin: 0; font-size: var(--control-text); color: var(--muted); }
+.report-alerts { margin: 0; padding-left: 1.1rem; font-size: var(--control-text); }
 .report-scroll th { font-size: .75rem; font-weight: 600; color: var(--ink-secondary); }
-.report-scroll td { font-size: .875rem; }
+.report-scroll td { font-size: var(--control-text); }
 
 @media (max-width: 900px) {
   .cash-layout { grid-template-columns: minmax(0, 1fr); }

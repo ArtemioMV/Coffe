@@ -1,5 +1,5 @@
 import { db } from "@restaurant/database";
-import { claimDeadline, settingsInput } from "@restaurant/contracts";
+import { claimDeadline, holidayList, settingsInput } from "@restaurant/contracts";
 
 const BATCH = 100;
 /** Pedidos sin atención (recojo) o con la atención todavía abierta: los de mesas cerradas no necesitan aviso. */
@@ -69,8 +69,10 @@ export async function pickupAlerts(now = new Date()) {
  * o menos, y otra vez si vence. Un aviso por hoja y etapa (ID durable).
  */
 export async function claimAlerts(now = new Date()) {
+  const config = settingsInput.parse((await db.restaurantSettings.findUnique({ where: { id: 1 } }))?.data ?? {});
+  const holidays = holidayList(config.claimHolidays);
   await eachBatch(cursor => db.claim.findMany({ where: { respondedAt: null }, select: { id: true, number: true, createdAt: true }, ...page(cursor) }), async claim => {
-    const deadline = claimDeadline(claim.createdAt, now);
+    const deadline = claimDeadline(claim.createdAt, now, holidays);
     const stage = deadline.overdue ? "overdue" : deadline.businessDaysLeft <= 3 ? "soon" : null;
     if (!stage) return;
     await db.$transaction(async tx => {
@@ -78,10 +80,10 @@ export async function claimAlerts(now = new Date()) {
       if (await tx.outboxEvent.findUnique({ where: { id } })) return;
       const recipients = (await tx.user.findMany({ where: { active: true, role: "ADMIN" }, select: { id: true } })).map(u => u.id);
       const title = stage === "overdue"
-        ? `Libro de Reclamaciones: la hoja #${claim.number} venció sin respuesta`
+        ? `Libro de Reclamaciones: la hoja #${claim.number} ${deadline.calendarMissing ? "pasó la fecha estimada" : "venció"} sin respuesta`
         : `Libro de Reclamaciones: la hoja #${claim.number} vence en ${deadline.businessDaysLeft} día(s) hábil(es)`;
       await tx.outboxEvent.create({ data: { id, type: "alert.claim.deadline", aggregateId: claim.id, payload: { title, recipients } } });
-      await tx.notification.createMany({ data: recipients.map(userId => ({ eventId: id, userId, title, body: `Plazo: ${deadline.dueDate}. Responde desde Atención al cliente.` })), skipDuplicates: true });
+      await tx.notification.createMany({ data: recipients.map(userId => ({ eventId: id, userId, title, body: `Plazo: ${deadline.dueDate}${deadline.calendarMissing ? " (sin feriados registrados en Configuración: puede ser algo después)" : ""}. Responde desde Atención al cliente.` })), skipDuplicates: true });
     }, { isolationLevel: "Serializable" });
   });
 }

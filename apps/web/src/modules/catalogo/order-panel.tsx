@@ -43,7 +43,7 @@ export function OrderPanel({
       <div className="order-panel-head">
         <h2>Tu pedido</h2>
         {count > 0 && (
-          <span className="order-count">
+          <span key={count} className="order-count order-count-bump">
             {count} {count === 1 ? "plato" : "platos"}
           </span>
         )}

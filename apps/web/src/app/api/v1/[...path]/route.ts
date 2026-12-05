@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { db, Prisma } from "@restaurant/database";
-import { claimDeadline, claimInput, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
+import { claimDeadline, claimInput, holidayList, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
 import { assert, body, checkOrigin, failure, HttpError, json } from "@/lib/http";
 import { origin } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
@@ -23,7 +23,7 @@ import { createGuestSession, guestAccount, guestAction } from "@/modules/cuentas
 import { editPendingOrder } from "@/modules/pedidos/edit";
 import { moveAttention } from "@/modules/mesas/transfers";
 import { loginPin } from "@/modules/identidad/staff";
-import { configuredBusiness, publicContact } from "@/modules/configuracion/service";
+import { configuredBusiness, publicContact, settings } from "@/modules/configuracion/service";
 import { withRequest } from "@/lib/request-context";
 import { readiness } from "@/lib/readiness";
 import { moveStock } from "@/modules/inventario/operations";
@@ -320,13 +320,15 @@ async function route(request: Request, context: Context) {
       await requireUser(["ADMIN"]);
       // Hojas sin responder: TODAS, la más antigua (la que vence antes) primero; nunca se pierden detrás de un tope.
       // Respondidas: las 100 más recientes. Cada hoja lleva su vencimiento (15 días hábiles).
-      const [pending, answered, suggestions, ratings] = await Promise.all([
+      const [pending, answered, suggestions, ratings, config] = await Promise.all([
         db.claim.findMany({ where: { respondedAt: null }, orderBy: { createdAt: "asc" }, omit: { accessHash: true } }),
         db.claim.findMany({ where: { respondedAt: { not: null } }, orderBy: { createdAt: "desc" }, take: 100, omit: { accessHash: true } }),
         db.suggestion.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
-        db.rating.findMany({ orderBy: { createdAt: "desc" }, take: 100 })
+        db.rating.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+        settings()
       ]);
-      const claims = [...pending, ...answered].map(claim => ({ ...claim, deadline: claimDeadline(claim.createdAt) }));
+      const holidays = holidayList(config.data.claimHolidays);
+      const claims = [...pending, ...answered].map(claim => ({ ...claim, deadline: claimDeadline(claim.createdAt, new Date(), holidays) }));
       return json({ claims, suggestions, ratings });
     }
     if (parts[0] === "claims" && parts[1] && method === "PATCH") {

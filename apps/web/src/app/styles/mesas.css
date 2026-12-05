@@ -55,10 +55,10 @@
 .mesa-detail-heading h2, .mesa-orders h3, .mesa-detail-meta { display: flex; align-items: center; gap: .4rem; }
 .mesa-detail-heading h2 { margin: 0; color: var(--brand-ink); overflow-wrap: anywhere; }
 .mesa-detail svg { flex: none; }
-.mesa-detail-meta { color: var(--ink-secondary); font-size: .85rem; margin: .5rem 0 0; }
+.mesa-detail-meta { color: var(--ink-secondary); font-size: var(--control-text); margin: .45rem 0 0; }
 .mesa-orders { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .8rem; }
 .mesa-orders article { padding: .65rem 0; border-bottom: 1px solid var(--line); }
-.mesa-orders ul { display: grid; gap: .15rem; margin: .45rem 0; padding: 0; font-size: .85rem; }
+.mesa-orders ul { display: grid; gap: .15rem; margin: .45rem 0; padding: 0; font-size: var(--control-text); }
 .mesa-orders li { display: flex; justify-content: space-between; gap: .6rem; }
 .mesa-orders li span:last-child { flex: none; }
 .mesa-orders p { margin-bottom: 0; }
@@ -92,5 +92,5 @@
 
 .mesa-account { padding: .65rem 0; border-bottom: 1px solid var(--line); }
 .mesa-account .mesa-round { margin-top: .45rem; padding-left: .6rem; border-left: 2px solid var(--line); }
-.mesa-account-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .35rem; font-size: .85rem; }
+.mesa-account-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .35rem; font-size: var(--control-text); }
 .mesa-ticket-link { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; }

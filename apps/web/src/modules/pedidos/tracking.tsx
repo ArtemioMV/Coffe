@@ -101,24 +101,22 @@ export function Tracking({ id }: { id: string }) {
           <section className="surface tracking-card">
             {/* Stepper visual con los 5 estados */}
             {!["CANCELLED", "REJECTED"].includes(order.status) && (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", position: "relative", margin: "1rem 0 2rem", padding: "0 0.5rem" }}>
-                <div style={{ position: "absolute", top: "18px", left: "10%", right: "10%", height: "4px", zIndex: 0 }} />
-                <div
-                  style={{ position: "absolute", top: "18px", left: "10%", width: `${(currentIndex / (STEPS.length - 1)) * 80}%`, height: "4px", zIndex: 0, transition: "width 0.4s ease" }}
-                />
-
-                {STEPS.map(s => {
+              <div className="tracking-stepper" role="list" aria-label="Etapas del pedido">
+                <div className="tracking-track" aria-hidden="true">
+                  <div
+                    className="tracking-fill"
+                    style={{ width: `${(currentIndex / (STEPS.length - 1)) * 100}%` }}
+                  />
+                </div>
+                {STEPS.map((s, idx) => {
                   const Icon = s.icon;
+                  const state = idx < currentIndex ? "is-done" : idx === currentIndex ? "is-current" : "is-upcoming";
                   return (
-                    <div key={s.key} style={{ display: "flex", flexDirection: "column", alignItems: "center", zIndex: 1 }}>
-                      <div
-                        style={{ width: "36px", height: "36px", display: "grid", placeItems: "center", transition: "all 0.3s ease" }}
-                      >
-                        <Icon size={17} />
+                    <div key={s.key} role="listitem" className={`tracking-step ${state}`}>
+                      <div className="tracking-step-dot" aria-hidden="true">
+                        <Icon size={16} />
                       </div>
-                      <span style={{ marginTop: "0.35rem" }}>
-                        {s.label}
-                      </span>
+                      <span className="tracking-step-label">{s.label}</span>
                     </div>
                   );
                 })}
