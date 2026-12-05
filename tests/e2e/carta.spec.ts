@@ -17,8 +17,8 @@ test("la carta agrega cada plato una vez y las cantidades se editan en el pedido
   const drink = page.getByRole("button", { name: "Agregar Chicha morada", exact: true });
   await drink.click();
   const removeDish = order.getByRole("button", { name: "Retirar Caldo verde del pedido", exact: true });
-  await expect(removeDish).toHaveCSS("height", "32px");
-  await expect(order.getByRole("button", { name: "Sumar uno de Caldo verde", exact: true })).toHaveCSS("height", "32px");
+  await expect(removeDish).toHaveCSS("height", "36px");
+  await expect(order.getByRole("button", { name: "Sumar uno de Caldo verde", exact: true })).toHaveCSS("height", "36px");
   await removeDish.click();
   await expect(add).toBeVisible();
   await expect(order.getByText("Caldo verde", { exact: true })).toHaveCount(0);

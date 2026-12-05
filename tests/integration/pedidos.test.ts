@@ -144,7 +144,7 @@ describe("transiciones", () => {
 
   it("un mozo no puede tocar pedidos de otra mesa", async () => {
     const { order } = await newOrder(otherWaiter.id);
-    await expectStatus(changeOrder(order.id, "confirm", 0, "", waiter), 403);
+    await expectStatus(changeOrder(order.id, "confirm", 0, "", waiter), 404);
     await expectStatus(accessibleOrder(order.id, waiter, null), 404);
   });
 
@@ -193,9 +193,9 @@ describe("cierre de mesa", () => {
   it("no cierra con pedidos sin entregar y sí con todo rechazado", async () => {
     const table = await openTable(waiter.id);
     const { order } = await createOrder(orderBody(table.qrToken, [await product()]), key());
-    await expectStatus(closeTable(table.id, waiter), 403);
+    await expectStatus(closeTable(table.id, waiter), 409);
     await expectStatus(closeTable(table.id, admin), 409);
-    await expectStatus(closeTable(table.id, otherWaiter), 403);
+    await expectStatus(closeTable(table.id, otherWaiter), 404);
     await changeOrder(order.id, "reject", 0, "Pedido duplicado", waiter);
     const closed = await closeTable(table.id, admin);
     expect(closed.closedAt).not.toBeNull();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cents, claimInput, decimal, money, nextStatus, orderInput, rolesForAction, statusLabels, transitionInput } from "../../packages/contracts/src";
 
-const ROLES = ["ADMIN", "WAITER", "KITCHEN", "CASHIER", "CUSTOMER"] as const;
+const ROLES = ["ADMIN", "SUPERVISOR", "WAITER", "KITCHEN", "CASHIER", "CUSTOMER"] as const;
 const STATUSES = Object.keys(statusLabels);
 const ACTIONS = transitionInput.shape.action.options;
 
@@ -19,10 +19,10 @@ const PERMITIDAS: Record<string, string> = {
   "READY:cancel": "CANCELLED"
 };
 const ROLES_POR_ACCION: Record<string, string[]> = {
-  confirm: ["ADMIN", "WAITER"], reject: ["ADMIN", "WAITER"],
+  confirm: ["ADMIN", "SUPERVISOR", "WAITER"], reject: ["ADMIN", "SUPERVISOR", "WAITER"],
   prepare: ["ADMIN", "KITCHEN"], ready: ["ADMIN", "KITCHEN"],
-  acknowledge: ["ADMIN", "WAITER"], deliver: ["ADMIN", "WAITER"],
-  cancel: ["ADMIN"]
+  acknowledge: ["ADMIN", "SUPERVISOR", "WAITER"], deliver: ["ADMIN", "SUPERVISOR", "WAITER"],
+  cancel: ["ADMIN", "SUPERVISOR"]
 };
 
 describe("cents y decimal", () => {

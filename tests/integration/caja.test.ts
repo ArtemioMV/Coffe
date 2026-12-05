@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@restaurant/database";
 import { changeOrder, createOrder, listPanelOrders } from "@/modules/pedidos/service";
 import { payOrder } from "@/modules/caja/service";
+import { openShift } from "@/modules/caja/shifts";
 import { closeTable } from "@/modules/mesas/service";
 import { expectStatus, key, openTable, orderBody, product, statusOf, user } from "./helpers";
 
@@ -10,6 +11,7 @@ let waiter: Actor, kitchen: Actor, cashier: Actor;
 
 beforeAll(async () => {
   [waiter, kitchen, cashier] = await Promise.all([user("WAITER"), user("KITCHEN"), user("CASHIER")]);
+  await openShift({ opening: "0.00" }, key(), cashier);
 });
 afterAll(async () => { await db.$disconnect(); });
 

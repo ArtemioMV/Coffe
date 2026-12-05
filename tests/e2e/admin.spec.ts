@@ -2,7 +2,10 @@ import { test, expect } from "@playwright/test";
 
 test("panel administra carta, QR e insumos con consumo y devolución", async ({ page, playwright, baseURL }) => {
   await page.goto("/");
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  // Fondo liso: el cuerpo usa el token --canvas del tema (sin degradados ni imágenes).
+  const canvas = await page.evaluate(() => { const probe = document.createElement("div"); probe.style.background = "var(--canvas)"; document.body.append(probe); const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color; });
+  await expect(page.locator("body")).toHaveCSS("background-color", canvas);
+  await expect(page.locator("body")).toHaveCSS("background-image", "none");
   await expect(page.getByRole("link", { name: "Notificaciones", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Mi cuenta", exact: true }).click();
   await page.getByLabel("Correo", { exact: true }).fill("admin@restaurante.test");
@@ -10,23 +13,28 @@ test("panel administra carta, QR e insumos con consumo y devolución", async ({ 
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pedidos", exact: true })).toBeVisible();
   const bell = page.getByRole("button", { name: "Notificaciones", exact: true });
-  await expect(bell).toHaveCSS("min-height", "32px");
+  await expect(bell).toHaveCSS("min-height", "36px");
+  // Notificaciones en panel lateral: se abre con la campana y se cierra con Esc.
   await bell.click();
   await expect(page.getByRole("region", { name: "Notificaciones", exact: true })).toBeVisible();
-  await bell.click();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("region", { name: "Notificaciones", exact: true })).toHaveCount(0);
+  // Formularios en paneles, no en acordeones.
   await page.getByRole("button", { name: "Carta", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Agregar a la carta", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Agregar plato", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Agregar a la carta" })).toBeVisible();
   await page.screenshot({ path: ".cache/admin-carta.png", fullPage: true });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Inventario", exact: true }).click();
   await expect(page.getByText("Existencias por unidad", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Mesas y QR", exact: true }).click();
-  const tableSummary = page.locator("summary").filter({ hasText: "Agregar una mesa" });
-  await expect(tableSummary.locator("svg.disclosure-chevron")).toBeVisible();
-  await tableSummary.focus();
+  const addTable = page.getByRole("button", { name: "Agregar una mesa", exact: true });
+  await addTable.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Agregar mesa y generar QR" })).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const tableTiles = page.locator(".mesa-tile");
   await tableTiles.nth(1).click();
   await expect(tableTiles.nth(1)).toHaveAttribute("aria-pressed", "true");
@@ -54,7 +62,7 @@ test("panel administra carta, QR e insumos con consumo y devolución", async ({ 
   await page.goto(`/panel?vista=tables&mesa=${table.id}`);
   await expect(page.getByText("Cierre pendiente de entrega o pago")).toBeVisible();
   const qrButton = page.getByRole("button", { name: "Ver QR", exact: true });
-  await expect(qrButton).toHaveCSS("height", "32px");
+  await expect(qrButton).toHaveCSS("height", "36px");
   const takeOrder = page.getByRole("link", { name: "Tomar pedido", exact: true });
   expect((await takeOrder.boundingBox())!.width).toBeLessThan(150);
 

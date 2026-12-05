@@ -11,8 +11,9 @@ test("Administración publica los enlaces sociales y la portada muestra los camb
   await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(page.getByRole("heading", { name: "La experiencia de La Posada" })).toBeVisible();
   await expect(page.getByText("Imagen ilustrativa", { exact: true })).toHaveCount(0);
-  await expect(page.locator(".woven-divider")).toBeVisible();
-  const menuLink = page.getByRole("link", { name: "Explorar la carta completa", exact: true });
+  // Regla de interfaz: la única franja decorativa permitida es .posada-weave.
+  await expect(page.locator(".woven-divider")).toHaveCount(0);
+  const menuLink = page.getByRole("link", { name: "Ver la carta completa", exact: true });
   await expect(menuLink).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(menuLink).toHaveCSS("border-top-width", "0px");
   await expect(page.getByRole("link", { name: "Ver reseña compartida en Google Maps" })).toHaveAttribute("href", "https://maps.app.goo.gl/8pwp6QwgMfCp68Bq9");

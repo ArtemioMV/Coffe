@@ -59,15 +59,17 @@ test("QR, aprobación del mozo, cocina, ticket, pago y cierre", async ({ page, b
     }
   }
   expect((await staff.cashier.post(`/api/v1/tables/${table.id}/close`, { data: {} })).status()).toBe(409);
-  expect((await staff.waiter.post(`/api/v1/tables/${table.id}/close`, { data: {} })).status()).toBe(403);
+  expect((await staff.waiter.post(`/api/v1/tables/${table.id}/close`, { data: {} })).status()).toBe(409);
   const cashierPage = await browser.newPage({ baseURL, storageState: await staff.cashier.storageState() });
   await cashierPage.goto("/panel?vista=orders");
   await expect(cashierPage.getByRole("combobox", { name: "Mostrar", exact: true })).toHaveValue("unpaid");
   const unpaidOrder = cashierPage.getByRole("article").filter({ has: cashierPage.getByRole("heading", { name: `Pedido #${order.number}`, exact: true }) });
-  await expect(unpaidOrder.getByRole("button", { name: "Registrar cobro conciliado" })).toBeVisible();
+  await expect(unpaidOrder.getByRole("button", { name: "Registrar cobro", exact: true })).toBeVisible();
   const kitchenOrders = async () => (await (await staff.kitchen.get("/api/v1/orders")).json()).orders as {id: string; status: string}[];
   expect(await kitchenOrders()).toEqual(expect.arrayContaining([expect.objectContaining({ id: orderId, status: "DELIVERED" })]));
   const paymentKey = crypto.randomUUID();
+  const shift = await (await staff.cashier.get("/api/v1/cash/shifts")).json();
+  if (!shift.shift) expect((await staff.cashier.post("/api/v1/cash/shifts", { data: { opening: "0.00" }, headers: { "Idempotency-Key": crypto.randomUUID() } })).status()).toBe(201);
   const paymentData = { amount: order.total, method: "EFECTIVO", reference: "" };
   const paid = await staff.cashier.post(`/api/v1/orders/${orderId}/payments`, { data: paymentData, headers: { "Idempotency-Key": paymentKey } });
   expect(paid.status()).toBe(201);
@@ -76,8 +78,9 @@ test("QR, aprobación del mozo, cocina, ticket, pago y cierre", async ({ page, b
   expect((await staff.cashier.post(`/api/v1/orders/${orderId}/payments`, { data: paymentData, headers: { "Idempotency-Key": crypto.randomUUID() } })).status()).toBe(409);
   await cashierPage.goto(`/panel?vista=tables&mesa=${table.id}`);
   await cashierPage.getByRole("button", { name: "Cerrar atención", exact: true }).click();
-  await cashierPage.getByText("Últimas atenciones cerradas", { exact: true }).click();
-  await expect(cashierPage.locator("#mesa-detalle details li").first()).toContainText("Mozo");
+  // Historial en ventana flotante (antes acordeón «Últimas atenciones cerradas»).
+  await cashierPage.getByRole("button", { name: "Historial de la mesa", exact: true }).click();
+  await expect(cashierPage.getByRole("dialog").locator("li").first()).toContainText("Mozo");
   await cashierPage.context().close();
   expect((await kitchenOrders()).some(o => o.id === orderId)).toBe(false);
   expect((await staff.admin.patch(`/api/v1/tables/${table.id}`, { data: { active: false } })).status()).toBe(200);

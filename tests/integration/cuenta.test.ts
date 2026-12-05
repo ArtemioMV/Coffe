@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@restaurant/database";
 import { changeOrder, createOrder } from "@/modules/pedidos/service";
 import { payOrder, ticketData } from "@/modules/caja/service";
+import { openShift } from "@/modules/caja/shifts";
 import { expectStatus, key, openTable, orderBody, product, user } from "./helpers";
 
 type Actor = Awaited<ReturnType<typeof user>>;
@@ -9,6 +10,7 @@ let waiter: Actor, kitchen: Actor, cashier: Actor;
 
 beforeAll(async () => {
   [waiter, kitchen, cashier] = await Promise.all([user("WAITER"), user("KITCHEN"), user("CASHIER")]);
+  await openShift({ opening: "0.00" }, key(), cashier);
 });
 afterAll(async () => { await db.$disconnect(); });
 
@@ -39,7 +41,7 @@ describe("un pedido por mesa hasta cobrarlo", () => {
     expect((await row(first.id)).status).toBe("PENDING");
   });
 
-  it("un cobro parcial no cierra el pedido; el cobro completo sí, y lo siguiente abre pedido nuevo", async () => {
+  it("un cobro parcial admite ampliaciones y el cobro completo bloquea la cuenta hasta liberar la mesa", async () => {
     const table = await openTable(waiter.id);
     const first = (await createOrder(orderBody(table.qrToken, [await product("20.00")]), key(), undefined, waiter)).order;
     await payOrder(first.id, cash("5.00"), key(), cashier);
@@ -47,9 +49,8 @@ describe("un pedido por mesa hasta cobrarlo", () => {
     expect(second.accountNumber).toBe(first.number);
 
     await payOrder(second.id, cash("23.00"), key(), cashier); // saldo del pedido: 15 + 8
-    const third = (await createOrder(orderBody(table.qrToken, [await product("4.00")]), key(), undefined, waiter)).order;
-    expect(third.accountNumber).toBe(third.number);
-    expect(third.round).toBe(1);
+    await expectStatus(createOrder(orderBody(table.qrToken, [await product("4.00")]), key(), undefined, waiter), 409);
+    expect((await db.attention.findFirstOrThrow({ where: { tableId: table.id } })).status).toBe("PAID");
   });
 
   it("el cobro se reparte entre comandas, ignora las no confirmadas y no excede el saldo del pedido", async () => {
@@ -86,12 +87,12 @@ describe("un pedido por mesa hasta cobrarlo", () => {
     expect(command.order.items).toHaveLength(1);
   });
 
-  it("si la única comanda fue rechazada, lo siguiente abre pedido nuevo", async () => {
+  it("si una comanda fue rechazada, conserva la cuenta de la atención", async () => {
     const table = await openTable(waiter.id);
     const guest = (await createOrder(orderBody(table.qrToken, [await product()]), key())).order;
     await changeOrder(guest.id, "reject", guest.version, "Mesa equivocada", waiter);
     const next = (await createOrder(orderBody(table.qrToken, [await product()]), key(), undefined, waiter)).order;
-    expect(next.round).toBe(1);
-    expect(next.accountNumber).toBe(next.number);
+    expect(next.round).toBe(2);
+    expect(next.accountNumber).toBe(guest.number);
   });
 });
