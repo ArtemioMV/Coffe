@@ -1,0 +1,17 @@
+CREATE INDEX IF NOT EXISTS "Attention_openedAt_idx" ON "Attention"("openedAt");
+CREATE INDEX IF NOT EXISTS "Order_createdAt_idx" ON "Order"("createdAt");
+CREATE INDEX IF NOT EXISTS "Payment_createdAt_idx" ON "Payment"("createdAt");
+CREATE INDEX IF NOT EXISTS "Refund_createdAt_idx" ON "Refund"("createdAt");
+CREATE INDEX IF NOT EXISTS "CashShift_openedAt_idx" ON "CashShift"("openedAt");
+CREATE INDEX IF NOT EXISTS "StockMovement_createdAt_idx" ON "StockMovement"("createdAt");
+CREATE INDEX IF NOT EXISTS "StockMovement_orderId_idx" ON "StockMovement"("orderId");
+CREATE INDEX IF NOT EXISTS "ModifierGroup_productId_idx" ON "ModifierGroup"("productId");
+CREATE INDEX IF NOT EXISTS "ModifierOption_groupId_idx" ON "ModifierOption"("groupId");
+CREATE INDEX IF NOT EXISTS "Purchase_createdAt_idx" ON "Purchase"("createdAt");
+CREATE INDEX IF NOT EXISTS "Purchase_supplierId_idx" ON "Purchase"("supplierId");
+CREATE INDEX IF NOT EXISTS "PurchaseLine_purchaseId_idx" ON "PurchaseLine"("purchaseId");
+CREATE INDEX IF NOT EXISTS "IssuedDocument_attentionId_idx" ON "IssuedDocument"("attentionId");
+CREATE INDEX IF NOT EXISTS "BusinessOperation_createdAt_idx" ON "BusinessOperation"("createdAt");
+CREATE INDEX IF NOT EXISTS "OperationalAlert_resolvedAt_createdAt_idx" ON "OperationalAlert"("resolvedAt", "createdAt");
+CREATE INDEX IF NOT EXISTS "Suggestion_createdAt_idx" ON "Suggestion"("createdAt");
+CREATE INDEX IF NOT EXISTS "AuditLog_createdAt_idx" ON "AuditLog"("createdAt");

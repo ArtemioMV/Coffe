@@ -9,6 +9,7 @@ datasource db {
 
 enum Role {
   ADMIN
+  SUPERVISOR
   WAITER
   KITCHEN
   CASHIER
@@ -30,6 +31,13 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum AccountStatus {
+  OPEN
+  BILL_REQUESTED
+  PAID
+  CLOSED
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -38,6 +46,8 @@ model User {
   role         Role     @default(CUSTOMER)
   active       Boolean  @default(true)
   points       Int      @default(0)
+  pinHash      String?
+  zones        ZoneAssignment[]
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   sessions     Session[]
   attentions   Attention[]
@@ -69,6 +79,10 @@ model Category {
   name     String    @unique
   active   Boolean   @default(true)
   position Int       @default(0)
+  startTime String?
+  endTime String?
+  imageUrl String @default("")
+  version Int @default(0)
   products Product[]
 }
 
@@ -78,12 +92,19 @@ model Product {
   description String      @default("")
   price       Decimal     @db.Decimal(12, 2)
   categoryId  String
-  station     Station     @default(KITCHEN)
+  station     String      @default("KITCHEN")
+  imageUrl    String      @default("")
+  estimatedMinutes Int?
+  allergens   String[]    @default([])
+  tags        String[]    @default([])
+  visibleQR   Boolean     @default(true)
+  version     Int         @default(0)
   active      Boolean     @default(true)
   available   Boolean     @default(true)
   category    Category    @relation(fields: [categoryId], references: [id])
   items       OrderItem[]
   recipe      RecipeItem[]
+  groups      ModifierGroup[]
   @@index([categoryId, active])
 }
 
@@ -91,6 +112,12 @@ model DiningTable {
   id         String      @id @default(cuid())
   name       String      @unique
   zone       String      @default("Jardín")
+  zoneId     String?
+  area       DiningZone? @relation(fields: [zoneId], references: [id])
+  type       String      @default("SALON")
+  x          Int         @default(0)
+  y          Int         @default(0)
+  version    Int         @default(0)
   seats      Int         @default(4)
   active     Boolean     @default(true)
   qrToken    String      @unique
@@ -104,10 +131,29 @@ model Attention {
   waiterId  String
   openedAt  DateTime    @default(now()) @db.Timestamptz(3)
   closedAt  DateTime?   @db.Timestamptz(3)
+  status    AccountStatus @default(OPEN)
+  version   Int         @default(0)
+  requestedAt DateTime? @db.Timestamptz(3)
+  paidAt    DateTime?   @db.Timestamptz(3)
+  discount  Decimal     @default(0) @db.Decimal(12, 2)
+  discountReason String @default("")
+  tip       Decimal     @default(0) @db.Decimal(12, 2)
+  serviceCharge Decimal @default(0) @db.Decimal(12, 2)
   table     DiningTable @relation(fields: [tableId], references: [id])
   waiter    User        @relation(fields: [waiterId], references: [id])
   orders    Order[]
+  guestSessions GuestSession[]
   @@index([tableId, closedAt])
+  @@index([openedAt])
+}
+
+model GuestSession {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  attentionId String
+  expiresAt DateTime @db.Timestamptz(3)
+  attention Attention @relation(fields: [attentionId], references: [id])
+  @@index([attentionId])
 }
 
 /// Una fila = una comanda (lo que cocina prepara de una vez, con su propio estado).
@@ -142,6 +188,7 @@ model Order {
   rating          Rating?
   stockMovements  StockMovement[]
   @@index([status, createdAt])
+  @@index([createdAt])
   @@index([attentionId])
   @@index([parentId])
 }
@@ -154,10 +201,22 @@ model OrderItem {
   price       Decimal @db.Decimal(12, 2)
   quantity    Int
   notes       String  @default("")
-  station     Station
+  station     String
+  modifiers   Json    @default("[]")
+  recipeSnapshot Json @default("[]")
+  cost        Decimal @default(0) @db.Decimal(14, 4)
+  status      OrderStatus @default(AWAITING_WAITER)
+  version     Int         @default(0)
+  preparedAt  DateTime?   @db.Timestamptz(3)
+  readyAt     DateTime?   @db.Timestamptz(3)
+  acknowledgedAt DateTime? @db.Timestamptz(3)
+  deliveredAt DateTime?   @db.Timestamptz(3)
+  cancelledAt DateTime?   @db.Timestamptz(3)
+  cancelReason String    @default("")
   order       Order   @relation(fields: [orderId], references: [id])
   product     Product @relation(fields: [productId], references: [id])
   @@index([orderId])
+  @@index([station, status])
 }
 
 model OrderHistory {
@@ -175,14 +234,51 @@ model Payment {
   id             String   @id @default(cuid())
   orderId        String
   actorId        String
+  shiftId        String?
   amount         Decimal  @db.Decimal(12, 2)
   method         String
   reference      String   @default("")
+  allocation     Json?
   idempotencyKey String   @unique
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   order          Order    @relation(fields: [orderId], references: [id])
   actor          User     @relation(fields: [actorId], references: [id])
+  shift          CashShift? @relation(fields: [shiftId], references: [id])
+  refunds        Refund[]
   @@index([orderId])
+  @@index([shiftId])
+  @@index([createdAt])
+}
+
+model Refund {
+  id String @id @default(cuid())
+  paymentId String
+  actorId String
+  shiftId String
+  amount Decimal @db.Decimal(12, 2)
+  reason String
+  pointsReversed Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  payment Payment @relation(fields: [paymentId], references: [id])
+  @@index([paymentId])
+  @@index([shiftId])
+  @@index([createdAt])
+}
+
+model CashShift {
+  id             String @id @default(cuid())
+  actorId        String
+  opening        Decimal @db.Decimal(12, 2)
+  openedAt       DateTime @default(now()) @db.Timestamptz(3)
+  closedAt       DateTime? @db.Timestamptz(3)
+  version        Int @default(0)
+  idempotencyKey String @unique
+  expected       Json?
+  counted        Json?
+  difference     Json?
+  payments       Payment[]
+  @@index([actorId, closedAt])
+  @@index([openedAt])
 }
 
 model PointEntry {
@@ -204,9 +300,11 @@ model OutboxEvent {
   payload     Json
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   processedAt DateTime? @db.Timestamptz(3)
+  leasedUntil DateTime? @db.Timestamptz(3)
   attempts    Int       @default(0)
   lastError   String?
   @@index([processedAt, createdAt])
+  @@index([processedAt, leasedUntil, createdAt])
 }
 
 model Notification {
@@ -215,6 +313,7 @@ model Notification {
   eventId        String
   userId         String
   orderId        String?
+  itemId         String?
   title          String
   body           String
   createdAt      DateTime  @default(now()) @db.Timestamptz(3)
@@ -222,6 +321,7 @@ model Notification {
   acknowledgedAt DateTime? @db.Timestamptz(3)
   @@unique([eventId, userId])
   @@index([userId, sequence])
+  @@index([itemId])
 }
 
 model Ingredient {
@@ -230,6 +330,10 @@ model Ingredient {
   unit     String
   stock    Decimal         @default(0) @db.Decimal(14, 3)
   minimum  Decimal         @default(0) @db.Decimal(14, 3)
+  averageCost Decimal      @default(0) @db.Decimal(14, 4)
+  openingStock Decimal     @default(0) @db.Decimal(14, 3)
+  isPreparation Boolean    @default(false)
+  version Int              @default(0)
   active   Boolean         @default(true)
   recipes  RecipeItem[]
   movements StockMovement[]
@@ -248,14 +352,169 @@ model StockMovement {
   id           String     @id @default(cuid())
   ingredientId String
   orderId      String?
+  itemId       String?
   actorId      String?
   quantity     Decimal    @db.Decimal(14, 3)
   kind         String
   reason       String
+  cost         Decimal? @db.Decimal(14, 4)
+  balance      Decimal? @db.Decimal(14, 3)
+  referenceId  String?
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
   ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
   order        Order?     @relation(fields: [orderId], references: [id])
   @@index([ingredientId, createdAt])
+  @@index([createdAt])
+  @@index([orderId])
+  @@index([itemId])
+}
+
+model DiningZone {
+  id String @id @default(cuid())
+  name String @unique
+  position Int @default(0)
+  active Boolean @default(true)
+  version Int @default(0)
+  tables DiningTable[]
+  assignments ZoneAssignment[]
+}
+
+model ZoneAssignment {
+  zoneId String
+  userId String
+  zone DiningZone @relation(fields: [zoneId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  @@id([zoneId, userId])
+}
+
+model KitchenStation {
+  id String @id @default(cuid())
+  code String @unique
+  name String
+  active Boolean @default(true)
+  version Int @default(0)
+}
+
+model ModifierGroup {
+  id String @id @default(cuid())
+  productId String
+  name String
+  minimum Int @default(0)
+  maximum Int @default(1)
+  position Int @default(0)
+  product Product @relation(fields: [productId], references: [id])
+  options ModifierOption[]
+  @@index([productId])
+}
+
+model ModifierOption {
+  id String @id @default(cuid())
+  groupId String
+  name String
+  priceExtra Decimal @default(0) @db.Decimal(12, 2)
+  ingredientId String?
+  quantity Decimal? @db.Decimal(14, 3)
+  componentProductId String?
+  active Boolean @default(true)
+  group ModifierGroup @relation(fields: [groupId], references: [id])
+  @@index([groupId])
+}
+
+model Supplier {
+  id String @id @default(cuid())
+  name String
+  document String @default("")
+  contact String @default("")
+  active Boolean @default(true)
+  version Int @default(0)
+  purchases Purchase[]
+}
+
+model Purchase {
+  id String @id @default(cuid())
+  supplierId String
+  status String @default("DRAFT")
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+  lines PurchaseLine[]
+  @@index([createdAt])
+  @@index([supplierId])
+}
+
+model PurchaseLine {
+  id String @id @default(cuid())
+  purchaseId String
+  ingredientId String
+  quantity Decimal @db.Decimal(14, 3)
+  received Decimal @default(0) @db.Decimal(14, 3)
+  unitCost Decimal @db.Decimal(14, 4)
+  purchase Purchase @relation(fields: [purchaseId], references: [id])
+  @@index([purchaseId])
+}
+
+model PreparationRecipe {
+  preparationId String
+  ingredientId String
+  quantity Decimal @db.Decimal(14, 3)
+  @@id([preparationId, ingredientId])
+}
+
+model BusinessOperation {
+  id String @id
+  actorId String
+  kind String
+  requestHash String
+  result Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+}
+
+model RestaurantSettings {
+  id Int @id @default(1)
+  version Int @default(0)
+  data Json @default("{}")
+}
+
+model DocumentSeries {
+  id String @id @default(cuid())
+  type String
+  series String @unique
+  sequence Int @default(0)
+  version Int @default(0)
+}
+
+model IssuedDocument {
+  id String @id @default(cuid())
+  attentionId String
+  series String
+  number Int
+  type String
+  status String @default("PENDING")
+  customerDocument String @default("")
+  customerName String @default("")
+  total Decimal @db.Decimal(12, 2)
+  snapshot Json @default("{}")
+  providerReference String?
+  hash String?
+  qrText String?
+  cdrCode String?
+  cdrDescription String?
+  xmlSigned String?
+  cdrXml String?
+  error String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([series, number])
+  @@index([attentionId])
+}
+
+model OperationalAlert {
+  id String @id
+  kind String
+  detail Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  resolvedAt DateTime? @db.Timestamptz(3)
+  @@index([resolvedAt, createdAt])
 }
 
 model Claim {
@@ -286,6 +545,7 @@ model Suggestion {
   contact   String
   status    String   @default("RECIBIDO")
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
 }
 
 model Rating {
@@ -314,4 +574,5 @@ model AuditLog {
   action    String
   resource  String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
 }
