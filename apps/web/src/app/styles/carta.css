@@ -119,3 +119,5 @@
   .order-panel { position: static; max-height: none; }
   .order-bar { position: sticky; bottom: .75rem; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: var(--carta-control); margin-top: .7rem; padding: .45rem .8rem; border-radius: 10px; background: var(--carmine); color: #fff; font-size: var(--carta-text); font-weight: 600; box-shadow: var(--shadow-lg); }
 }
+.catalog-photo-preview { display: block; max-width: 100%; object-fit: contain; object-position: left center; margin-bottom: .85rem; }
+input.catalog-photo-input[type="file"] { height: var(--control-height); }

@@ -14,6 +14,8 @@ npm run stack:up
 
 Entra por **http://localhost:8080**. La primera vez tarda unos minutos porque construye las imágenes.
 
+Si la base es nueva, crea la primera cuenta de administración desde una terminal interactiva con `node scripts/stack.mjs admin`. El comando solicita nombre, correo y contraseña, oculta la contraseña al escribir y se detiene si ya existe una cuenta de administración. Luego ingresa a `/panel` con esa cuenta.
+
 | Servicio | Qué hace | ¿Puerto en el equipo? |
 |---|---|---|
 | nginx | Única entrada: proxy, límites, avisos en vivo (SSE) | Sí, solo este: `127.0.0.1:8080` |
@@ -30,7 +32,7 @@ Redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida a Internet: web, wo
 - **Otro puerto:** `HTTP_PORT` en `.env`. Se usa 8080 para no chocar con otros proyectos que ocupan el 80.
 - **Operación:** `npm run stack:ps`, `npm run stack:logs`, `npm run stack:down`.
 - **Datos demo:** se cargan desde el modo B (`npm run infra:up` y `npm run db:seed`). La base es la misma, así que al volver con `npm run stack:up` los datos siguen ahí.
-- **HTTPS:** todavía no. Antes de publicar en Internet hay que añadir certificado TLS, redirección 80→443 y HSTS en `infra/nginx/default.conf`.
+- **HTTPS:** para publicar en Internet, sigue la [guía de dominio y certificados](docs/OPERACION_COMPLETA.md#publicar-con-dominio-y-https).
 
 ## B. Desarrollo con recarga en caliente
 

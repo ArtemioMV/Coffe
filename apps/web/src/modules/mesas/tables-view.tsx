@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Armchair, ClipboardList, Printer, Users } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { dateTime, mutation, type Order, type Table, type User } from "@/lib/client";
+import { api, dateTime, mutation, type Order, type Table, type User } from "@/lib/client";
 import { cents, money, statusLabels } from "@restaurant/contracts";
 import { PanelButton } from "@/components/side-panel";
 import { TableTransfer } from "./table-transfer";
@@ -203,6 +203,20 @@ function TableOrders({ orders }: { orders: Order[] }) {
   );
 }
 
+function GuestCode({ attentionId }: { attentionId: string }) {
+  const [result, setResult] = useState<{ code: string } | { error: string }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ code: string }>(`accounts/${attentionId}/guest-code`, { signal: controller.signal })
+      .then(setResult)
+      .catch(error => { if (!controller.signal.aborted) setResult({ error: error.message }); });
+    return () => controller.abort();
+  }, [attentionId]);
+  if (!result) return <p role="status">Consultando código…</p>;
+  if ("error" in result) return <p role="alert">{result.error}</p>;
+  return <><p>Compártelo con los clientes de esta mesa para que vean y puedan pedir su cuenta desde la carta.</p><p><strong aria-label="Código de visita">{result.code}</strong></p></>;
+}
+
 function TableActions({ table, user, run, busy, onQr, resolved }: {
   resolved: boolean;
   table: Table;
@@ -228,6 +242,11 @@ function TableActions({ table, user, run, busy, onQr, resolved }: {
           {/* Enlace normal (no <Link>): el servidor valida la mesa y redirige a la carta con su QR. */}
           <a href={`/api/v1/tables/${table.id}/take-order`}>Tomar pedido</a>
         </Button>
+      )}
+      {canServe && attention && own && (
+        <PanelButton key={attention.id} label="Código de visita" title={`Código de visita · Mesa ${table.name}`} modal className="capsule">
+          <GuestCode attentionId={attention.id} />
+        </PanelButton>
       )}
       {attention && own && canServe && ["OPEN", "BILL_REQUESTED"].includes(attention.status) && (
         <Button variant="outline" className="capsule" disabled={busy} onClick={() => void run(() => mutation(`accounts/${attention.id}/${attention.status === "OPEN" ? "request-bill" : "reopen"}`, { version: attention.version }))}>

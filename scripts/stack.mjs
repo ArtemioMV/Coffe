@@ -4,6 +4,7 @@
 //   node scripts/stack.mjs down    → detiene y quita contenedores (conserva volúmenes; nunca usa -v)
 //   node scripts/stack.mjs ps | logs
 //   node scripts/stack.mjs nginx-test → valida la configuración de Nginx sin tocar la pila en marcha
+//   node scripts/stack.mjs admin      → crea la primera cuenta de administración de forma interactiva
 // Con --tls se agrega compose.tls.yml (HTTPS; requiere RESTAURANT_DOMAIN y certificado, ver docs/OPERACION_COMPLETA.md).
 import { spawnSync } from "node:child_process";
 
@@ -16,7 +17,8 @@ const commands = {
   down: [...base, "down"],
   ps: [...base, "ps"],
   logs: [...base, "logs", "--tail", "100", "-f", "web", "worker", "nginx"],
-  "nginx-test": [...base, "run", "--rm", "--no-deps", "nginx", "nginx", "-t"]
+  "nginx-test": [...base, "run", "--rm", "--no-deps", "nginx", "nginx", "-t"],
+  admin: [...base, "run", "--rm", "--no-deps", "migrate", "node", "packages/database/scripts/bootstrap-admin.mjs"]
 };
 
 const name = process.argv[2];

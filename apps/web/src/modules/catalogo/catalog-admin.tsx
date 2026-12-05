@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { money } from "@restaurant/contracts";
@@ -8,9 +8,90 @@ import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 
 type Run = (task: () => Promise<unknown>) => Promise<void>;
+type CatalogData = { categories: { id: string; name: string }[]; products: Product[]; stations?: { code: string; name: string }[] };
+
+function ProductForm({ data, product, close, busy, run }: { data: CatalogData; product?: Product; close: () => void; busy: boolean; run: Run }) {
+  const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState("");
+  const [remove, setRemove] = useState(false);
+  const [error, setError] = useState("");
+  const photoHelp = useId();
+
+  useEffect(() => {
+    if (!file || file.size > 5 * 1024 * 1024) { setPreview(""); return; }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const image = file ? preview : remove ? "" : product?.imageUrl;
+  return (
+    <form onSubmit={e => {
+      e.preventDefault();
+      setError("");
+      const fields = new FormData(e.currentTarget);
+      fields.delete("photo");
+      const values = { ...Object.fromEntries(fields), ...(!product ? { active: true, available: true } : {}), ...(remove ? { imageUrl: "" } : {}) };
+      if (file && file.size > 5 * 1024 * 1024) { setError("La foto debe pesar como máximo 5 MB"); return; }
+      const path = product ? `products/${product.id}` : "products";
+      const method = product ? "PATCH" : "POST";
+      void run(async () => {
+        try {
+          if (file) {
+            const upload = new FormData();
+            upload.set("product", JSON.stringify(values));
+            upload.set("photo", file);
+            await api(path, { method, body: upload });
+          } else {
+            await mutation(path, values, method);
+          }
+          close();
+        } catch (error) {
+          setError(error instanceof Error ? error.message : "No se pudo guardar el plato");
+          throw error;
+        }
+      });
+    }}>
+      <label>Nombre<input name="name" required minLength={2} maxLength={120} defaultValue={product?.name} /></label>
+      <div className="form-grid">
+        <label>Precio (S/)<input name="price" type="number" min="0" step="0.01" required defaultValue={product?.price} /></label>
+        <label>
+          Estación
+          <select name="station" defaultValue={product?.station || "KITCHEN"}>
+            {(data.stations ?? [{ code: "KITCHEN", name: "Cocina" }, { code: "BAR", name: "Barra" }]).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <label>
+        Categoría
+        <select name="categoryId" required defaultValue={product?.categoryId}>
+          <option value="">Selecciona</option>
+          {data.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <label>Descripción<textarea name="description" maxLength={1000} defaultValue={product?.description} /></label>
+      {image && <img src={image} width={160} height={110} className="catalog-photo-preview" alt={file ? "Vista previa de la foto nueva" : "Foto actual del plato"} />}
+      <label>
+        Foto referencial
+        <input name="photo" type="file" className="catalog-photo-input" accept="image/jpeg,image/png,image/webp" aria-describedby={photoHelp} onChange={e => {
+          setFile(e.currentTarget.files?.[0]);
+          setRemove(false);
+          setError("");
+        }} />
+        <span id={photoHelp} className="small-note">JPG, PNG o WebP, hasta 5 MB.</span>
+      </label>
+      {product?.imageUrl && !file && <label><input type="checkbox" checked={remove} onChange={e => setRemove(e.target.checked)} />Quitar la foto actual</label>}
+      {error && <p role="alert" className="error-banner">{error}</p>}
+      <div className="order-actions">
+        <Button className="button-primary" disabled={busy}>Guardar plato</Button>
+        <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+      </div>
+    </form>
+  );
+}
 
 export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number; busy: boolean }) {
-  const [data, setData] = useState<{ categories: { id: string; name: string }[]; products: Product[]; stations?: { code: string; name: string }[] }>({
+  const [data, setData] = useState<CatalogData>({
     categories: [],
     products: []
   });
@@ -33,49 +114,12 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
   const filtered = data.products.filter(p => !term || `${p.name} ${data.categories.find(c => c.id === p.categoryId)?.name ?? ""}`.toLocaleLowerCase("es").includes(term));
   const paged = usePaged(filtered, 10);
 
-  /** Formulario de plato: se usa en el panel «Agregar plato» y en «Editar». */
-  const productForm = (product: Product | null, close: () => void) => (
-    <form
-      onSubmit={e => {
-        e.preventDefault();
-        const values = Object.fromEntries(new FormData(e.currentTarget));
-        void run(async () => {
-          await mutation(product ? `products/${product.id}` : "products", product ? values : { ...values, active: true, available: true }, product ? "PATCH" : "POST");
-          close();
-        });
-      }}
-    >
-      <label>Nombre<input name="name" required minLength={2} maxLength={120} defaultValue={product?.name} /></label>
-      <div className="form-grid">
-        <label>Precio (S/)<input name="price" type="number" min="0" step="0.01" required defaultValue={product?.price} /></label>
-        <label>
-          Estación
-          <select name="station" defaultValue={product?.station || "KITCHEN"}>
-            {(data.stations ?? [{ code: "KITCHEN", name: "Cocina" }, { code: "BAR", name: "Barra" }]).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}
-          </select>
-        </label>
-      </div>
-      <label>
-        Categoría
-        <select name="categoryId" required defaultValue={product?.categoryId}>
-          <option value="">Selecciona</option>
-          {data.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
-      <label>Descripción<textarea name="description" maxLength={1000} defaultValue={product?.description} /></label>
-      <div className="order-actions">
-        <Button className="button-primary" disabled={busy}>Guardar plato</Button>
-        <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
-      </div>
-    </form>
-  );
-
   return (
     <>
       {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="section-actions">
         <PanelButton label="Agregar plato" title="Agregar a la carta" description="El plato se publica disponible; luego puedes agotarlo o desactivarlo." variant="default" className="button-primary">
-          {close => productForm(null, close)}
+          {close => <ProductForm data={data} close={close} busy={busy} run={run} />}
         </PanelButton>
         <PanelButton label="Agregar categoría" title="Nueva categoría" modal>
           {close => (
@@ -97,7 +141,7 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
       </div>
 
       <SidePanel open={Boolean(editing)} onClose={() => setEditing(null)} title={editing ? `Editar «${editing.name}»` : "Editar plato"}>
-        {editing && productForm(editing, () => setEditing(null))}
+        {editing && <ProductForm data={data} product={editing} close={() => setEditing(null)} busy={busy} run={run} />}
       </SidePanel>
 
       <section className="surface table-scroll" aria-labelledby="carta-tabla">

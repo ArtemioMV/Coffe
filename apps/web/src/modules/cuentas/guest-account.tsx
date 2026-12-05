@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@restaurant/ui";
 import { money, statusLabels } from "@restaurant/contracts";
 import { api, mutation, type Order } from "@/lib/client";
+import { PanelButton } from "@/components/side-panel";
 
 type Account = { verified: boolean; status: string; tableName: string; total: string; paid: string; orders?: Order[] };
 
@@ -12,6 +13,7 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
   const [token, setToken] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState("");
   const keys = useRef<Record<string, string>>({});
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
     <section className="surface" aria-label="Cuenta de la mesa">
       <h2>Cuenta de la mesa {account?.tableName}</h2>
       {account?.verified && <p>Total confirmado: {money(account.total)} · Pagado: {money(account.paid)}</p>}
-      {account && !account.verified && <p>El detalle de tu cuenta aparece aquí cuando el mozo confirme tu primer pedido.</p>}
+      {account && !account.verified && <p>Si el mozo tomó tu pedido, pídele el código de esta visita para ver la cuenta.</p>}
       {orders.length > 0 && (
         <ul className="order-rounds">
           {orders.map(order => (
@@ -66,6 +68,28 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
       )}
       {account?.status === "PAID" && <p>Cuenta pagada. Tu mozo verificará y liberará la mesa.</p>}
       <div className="order-actions">
+        {account && !account.verified && (
+          <PanelButton label="Ingresar código" title="Código de visita" modal>
+            {close => (
+              <form onSubmit={async event => {
+                event.preventDefault();
+                const code = new FormData(event.currentTarget).get("code");
+                setVerifyError("");
+                setBusy(true);
+                try {
+                  setAccount(await mutation<Account>("public/account/verify", { code }, "POST", { Authorization: `Bearer ${token}` }));
+                  setMessage("");
+                  close();
+                } catch (error) { setVerifyError((error as Error).message); }
+                finally { setBusy(false); }
+              }}>
+                <label>Código de visita<input name="code" required minLength={8} maxLength={8} pattern="[0-9A-Fa-f]{8}" autoCapitalize="characters" autoComplete="off" spellCheck={false} /></label>
+                {verifyError && <p role="alert" className="error-banner">{verifyError}</p>}
+                <Button className="button-primary" disabled={busy}>Ver mi cuenta</Button>
+              </form>
+            )}
+          </PanelButton>
+        )}
         {tableToken && account?.status === "OPEN" && (
           <Button asChild className="button-primary">
             <Link href={`/carta?mesa=${encodeURIComponent(tableToken)}`}>Agregar más platos</Link>

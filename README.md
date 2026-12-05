@@ -16,6 +16,8 @@ npm run stack:up       # todo tras Nginx → http://localhost:8080
 
 Para programar con recarga en caliente: `npm run infra:up`, `npm run db:deploy` y `npm run dev` (http://localhost:3000). Detalle de ambos modos, datos demo y cuentas de prueba: [INSTALL.md](INSTALL.md).
 
+En una instalación nueva con Docker, crea la primera cuenta con `node scripts/stack.mjs admin` y entra a `/panel`. Para publicar en Internet, usa la [guía de despliegue con dominio y HTTPS](docs/OPERACION_COMPLETA.md#publicar-con-dominio-y-https).
+
 ## Dónde está cada cosa
 
 ```text

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { db } from "@restaurant/database";
 import { claimAlerts, validationAlerts } from "../../apps/worker/src/alerts";
-import { createGuestSession, guestAccount, guestAction } from "@/modules/cuentas/guest";
+import { createGuestSession, guestAccount, guestAction, guestVisitCode, verifyGuestVisit } from "@/modules/cuentas/guest";
 import { createOrder, changeOrder, listPanelOrders } from "@/modules/pedidos/service";
 import { viewFor } from "@/modules/pedidos/order-model";
 import { tableList } from "@/modules/mesas/service";
@@ -10,6 +10,21 @@ import { expectStatus, key, openTable, orderBody, product, user } from "./helper
 afterAll(() => db.$disconnect());
 
 describe("QR permanente: la sesión de la mesa se verifica con un pedido confirmado", () => {
+  it("el mozo habilita la cuenta de una visita aunque haya tomado el pedido directamente", async () => {
+    const waiter = await user("WAITER"), other = await user("WAITER"), table = await openTable(waiter.id);
+    const p = await product("12.00");
+    const { order } = await createOrder(orderBody(table.qrToken, [p]), key(), undefined, waiter);
+    const { token } = await createGuestSession(table.qrToken, key());
+    await expectStatus(guestVisitCode(order.accountId, other), 404);
+    await expectStatus(guestAction(token, "bill", key()), 403);
+    const { code } = await guestVisitCode(order.accountId, waiter);
+    const anotherTable = await openTable(waiter.id);
+    const unrelated = (await createGuestSession(anotherTable.qrToken, key())).token;
+    await expectStatus(verifyGuestVisit(unrelated, { code }), 422);
+    await verifyGuestVisit(token, { code });
+    expect(await guestAccount(token)).toMatchObject({ verified: true, total: "12.00" });
+    await expect(guestAction(token, "bill", key())).resolves.toEqual({ ok: true });
+  });
   it("una sesión nueva solo ve la mesa; al confirmar su pedido ve la cuenta y puede pedirla", async () => {
     const waiter = await user("WAITER"), table = await openTable(waiter.id);
     const { token } = await createGuestSession(table.qrToken, key());

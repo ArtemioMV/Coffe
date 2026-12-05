@@ -69,12 +69,15 @@ Los pagos nuevos requieren turno abierto. Se cobran todas las comandas confirmad
 | `POST /auth/forgot`, `/auth/reset` | Recuperación por correo; respuesta genérica y token con vencimiento |
 | `GET /tables/resolve/:token` | Datos mínimos de mesa activa y si tiene atención abierta |
 | `GET /tables` | Admin/mozo/caja; estado de mesas y asignaciones |
+| `GET /accounts/:id/guest-code` | Administración, supervisión o el mozo asignado consultan el código de la visita abierta |
+| `POST /public/account/verify` | Con la sesión QR y `{ "code": "…" }`, habilita la lectura y solicitud de la cuenta de esa visita |
 | `POST /tables`, `PATCH /tables/:id` | Admin crea/edita/activa/desactiva; no desactivar con atención abierta |
 | `POST /tables/:id/open`, `/tables/:id/close` | Apertura por mozo o administración. Cierre por caja o administración con pedidos resueltos y saldo cero; enviar `attentionId` para identificar la visita |
 | `GET /tables/:id/qr`, `POST /tables/:id/rotate-qr` | SVG imprimible; renovación de código por admin |
 | `GET /catalog` | Admin: carta completa y recetas |
 | `POST /categories` | Admin agrega categoría |
 | `POST /products`, `PATCH /products/:id` | Admin crea/edita/activa/agota platos |
+| `GET /product-photos/:id` | Foto WebP de un plato publicado. Administración puede previsualizar fotos de platos ocultos. |
 | `PUT /products/:id/recipe` | Admin reemplaza receta con cantidades por unidad base |
 | `POST /orders` | QR activo y atención abierta. Cliente/invitado: comanda pendiente del mozo. Mozo de la mesa o admin: comanda confirmada directo a cocina. Si la mesa tiene un pedido sin cobrar por completo, la comanda se suma a ese pedido (`accountNumber`, `round`) |
 | `GET /orders` | Datos por rol: cliente propios, mozo asignados, cocina solo confirmados |
@@ -95,6 +98,8 @@ Los pagos nuevos requieren turno abierto. Se cobran todas las comandas confirmad
 | `GET /reports` | Admin/caja: cobrados, pedidos por estado y stock bajo |
 
 Los endpoints de edición parcial validan solo campos permitidos. No existe borrado público de pedidos/pagos/hojas ni autoasignación de rol en registro.
+
+Para adjuntar una foto en `POST /products` o `PATCH /products/:id`, envía `multipart/form-data` con el objeto del plato como JSON en `product` y un archivo JPG, PNG o WebP de hasta 5 MB en `photo`. El servidor guarda la versión WebP y devuelve su URL en `imageUrl`. Para quitarla, envía `{"imageUrl":""}` en el PATCH.
 
 ## Pedidos e idempotencia
 

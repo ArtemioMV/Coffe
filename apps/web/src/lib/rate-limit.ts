@@ -2,10 +2,10 @@ import Redis from "ioredis";
 import { HttpError } from "./http";
 const local = new Map<string, { count: number; until: number }>();
 let client: Redis | undefined;
-export async function rateLimit(request: Request, group: string, max = 30) {
+export async function rateLimit(request: Request, group: string, max = 30, scope: "ip" | "shared" = "ip") {
   // Nginx sobrescribe X-Real-IP. Acceso directo: bucket común, nunca confiar en X-Forwarded-For del cliente.
   const ip = process.env.TRUST_PROXY === "true" ? request.headers.get("x-real-ip") || "unknown" : "local";
-  const key = `${process.env.REDIS_NAMESPACE || "restaurant"}:limit:${group}:${ip}`;
+  const key = `${process.env.REDIS_NAMESPACE || "restaurant"}:limit:${group}:${scope === "shared" ? "shared" : ip}`;
   let count: number;
   if (process.env.REDIS_CACHE_URL) {
     if (!client) {

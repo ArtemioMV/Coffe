@@ -17,6 +17,8 @@ Administración → Gestión del restaurante permite configurar zonas, responsab
 
 `npm run env:setup` genera la contraseña de ejecución. El servicio `migrate` crea o actualiza el rol en cada arranque (`packages/database/scripts/app-role.mjs`). Si se compromete la web o el worker, el atacante no puede borrar tablas, alterar el esquema ni borrar rastros de auditoría.
 
+En una base nueva, tras el primer arranque ejecuta `node scripts/stack.mjs admin` en una terminal interactiva. Si la pila ya se ejecuta con TLS, usa `node scripts/stack.mjs admin --tls`. Entra a `/panel` y crea las cuentas del personal desde Gestión. La contraseña inicial se introduce de forma oculta y queda fuera de los argumentos y de `.env`.
+
 ## Respaldos y diagnóstico
 
 El servicio Docker `backup` guarda un dump diario en `backups/docker`, comprueba el archivo y cada mes lo restaura en una base aislada que elimina tras la prueba. `last-success` y `last-restore-month` son los marcadores de comprobación. Conservar una copia externa según la política del restaurante; un dump diario no ofrece recuperación de quince minutos.

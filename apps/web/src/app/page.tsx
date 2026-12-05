@@ -8,12 +8,10 @@ import { restaurantLocality, restaurantMapEmbedUrl, restaurantWazeUrl } from "@/
 import { SocialSection } from "@/modules/social/social-section";
 import { slides } from "@/modules/inicio/slides";
 import { brandName } from "@/lib/brand";
-import { ScrollReveal } from "@/components/scroll-reveal";
 
 export default function Home() {
   return (
     <>
-      <ScrollReveal />
       <Carousel slides={slides} />
 
       <Suspense fallback={null}><MenuShowcase /></Suspense>

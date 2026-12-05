@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test("Administración publica los enlaces sociales y la portada muestra los cambios", async ({ page, request, baseURL }) => {
+  const hydrationErrors: string[] = [];
+  page.on("console", message => { if (/hydration failed|hydrated but some attributes/i.test(message.text())) hydrationErrors.push(message.text()); });
   const guest = await request.put("/api/v1/admin/social", { headers: { Origin: baseURL! }, data: {} });
   expect(guest.status()).toBe(401);
 
@@ -57,4 +59,5 @@ test("Administración publica los enlaces sociales y la portada muestra los camb
   await expect(social.getByTitle("Video de TikTok")).toHaveAttribute("src", "https://www.tiktok.com/player/v1/1234567890123456789");
   await expect(social.getByTitle("Perfil de TikTok")).toHaveCount(0);
   await expect(social.getByTitle("Publicación de Instagram")).toHaveAttribute("src", "https://www.instagram.com/reel/DJu4_fpSaXW/embed/");
+  expect(hydrationErrors).toEqual([]);
 });

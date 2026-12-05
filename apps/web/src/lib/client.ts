@@ -15,10 +15,12 @@ export class ApiError extends Error {
 export const SESSION_EVENT = "restaurant:session";
 export const sessionExpired = (error: unknown) => error instanceof ApiError && error.status === 401;
 export async function api<T = Record<string, unknown>>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`/api/v1/${path}`, { ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers }, cache: "no-store" });
-  const result = await response.json();
-  if (!response.ok) throw new ApiError(result.error || "No se pudo completar la operación", response.status);
-  return result as T;
+  const response = await fetch(`/api/v1/${path}`, { ...options, headers: { ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers }, cache: "no-store" });
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new ApiError(result?.error || (response.status === 413 ? "El archivo supera el tamaño permitido" : "No se pudo completar la operación"), response.status);
+  }
+  return await response.json() as T;
 }
 export function mutation<T = Record<string, unknown>>(path: string, data: unknown, method = "POST", extra: Record<string, string> = {}) {
   return api<T>(path, { method, body: JSON.stringify(data), headers: extra });

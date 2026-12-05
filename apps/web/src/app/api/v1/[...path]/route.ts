@@ -2,12 +2,13 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { db, Prisma } from "@restaurant/database";
-import { claimDeadline, claimInput, holidayList, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
+import { claimDeadline, claimInput, holidayList, feedbackInput, parsePatch, tableInput, transitionInput } from "@restaurant/contracts";
 import { assert, body, checkOrigin, failure, HttpError, json } from "@/lib/http";
 import { origin } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { currentUser, digest, login, logout, register, requireUser, requestReset, resetPassword, updateProfile } from "@/modules/identidad/service";
 import { menu, invalidateMenu } from "@/modules/catalogo/service";
+import { isProductUpload, productPhoto, productRequest, saveProduct } from "@/modules/catalogo/product-editor";
 import { accessibleOrder, changeOrder, createOrder, listPanelOrders } from "@/modules/pedidos/service";
 import { viewFor } from "@/modules/pedidos/order-model";
 import { serial } from "@/lib/transaction";
@@ -19,7 +20,7 @@ import { socialInput, socialSettings, updateSocial } from "@/modules/social/serv
 import { changeItem } from "@/modules/pedidos/items";
 import { accountView, requestBill, reopenAccount } from "@/modules/cuentas/service";
 import { currentShift, openShift, closeShift } from "@/modules/caja/shifts";
-import { createGuestSession, guestAccount, guestAction } from "@/modules/cuentas/guest";
+import { createGuestSession, guestAccount, guestAction, guestSession, guestVisitCode, verifyGuestVisit } from "@/modules/cuentas/guest";
 import { editPendingOrder } from "@/modules/pedidos/edit";
 import { moveAttention } from "@/modules/mesas/transfers";
 import { loginPin } from "@/modules/identidad/staff";
@@ -59,9 +60,24 @@ async function route(request: Request, context: Context) {
       return json(await createGuestSession(z.string().min(16).max(150).parse(parts[2]), request.headers.get("idempotency-key")), 201);
     }
     if (path === "public/account" && method === "GET") return json(await guestAccount(token(request) || ""));
+    if (path === "public/account/verify" && method === "POST") {
+      await rateLimit(request, "guest-visit", 15);
+      const access = token(request) || "";
+      const session = await guestSession(db, access);
+      await rateLimit(request, `guest-visit:${session.attentionId}`, 6, "shared");
+      await verifyGuestVisit(access, await body(request));
+      return json(await guestAccount(access));
+    }
     if (["public/account/request", "public/call-waiter"].includes(path) && method === "POST") {
-      await rateLimit(request, `table-call:${digest(token(request) || "").slice(0, 16)}`, 5);
-      return json(await guestAction(token(request) || "", path === "public/call-waiter" ? "call" : "bill", request.headers.get("idempotency-key")));
+      const access = token(request) || "";
+      await rateLimit(request, `table-call:${digest(access).slice(0, 16)}`, 5);
+      const action = path === "public/call-waiter" ? "call" : "bill";
+      if (action === "call") {
+        await rateLimit(request, "call-waiter", 30);
+        const session = await guestSession(db, access);
+        await rateLimit(request, `call-waiter:${session.attentionId}`, 5, "shared");
+      }
+      return json(await guestAction(access, action, request.headers.get("idempotency-key")));
     }
     if (path === "cash/shifts" && method === "GET") return json({ shift: await currentShift(await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])) });
     if (path === "cash/shifts" && method === "POST") return json(await openShift(await body(request), request.headers.get("idempotency-key"), await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])), 201);
@@ -70,6 +86,7 @@ async function route(request: Request, context: Context) {
       const actor = await requireUser(["ADMIN", "WAITER", "CASHIER"]);
       const id = z.cuid().parse(parts[1]);
       if (parts.length === 2 && method === "GET") return json(await accountView(id, actor));
+      if (parts.length === 3 && parts[2] === "guest-code" && method === "GET") return json(await guestVisitCode(id, actor));
       if (["request-bill", "reopen"].includes(parts[2]) && method === "POST") {
         const data = z.object({ version: z.number().int().min(0) }).parse(await body(request));
         return json(await (parts[2] === "reopen" ? reopenAccount : requestBill)(id, data.version, actor));
@@ -194,20 +211,14 @@ async function route(request: Request, context: Context) {
       const data = z.object({ name: z.string().trim().min(2).max(80), position: z.number().int().min(0).default(0) }).parse(await body(request));
       const result = await db.category.create({ data }); await invalidateMenu(); return json(result, 201);
     }
-    if (parts[0] === "products" && ["POST", "PATCH"].includes(method)) {
+    if (parts[0] === "product-photos" && parts.length === 2 && method === "GET") {
+      return await productPhoto(z.cuid().parse(parts[1]), currentUser);
+    }
+    if ((path === "products" && method === "POST") || (parts[0] === "products" && parts.length === 2 && method === "PATCH")) {
       const actor = await requireUser(["ADMIN"]);
-      // PATCH: solo los campos enviados; sin parsePatch, Zod repondría los valores por defecto y reactivaría el plato.
-      const data = method === "POST" ? productInput.parse(await body(request)) : parsePatch(productInput, await body(request));
-      const result = await serial(async tx => {
-        if (data.station) assert(await tx.kitchenStation.findFirst({ where: { code: data.station, active: true }, select: { id: true } }), 422, "Estación no encontrada o inactiva");
-        const saved = method === "PATCH"
-          ? await tx.product.update({ where: { id: z.cuid().parse(parts[1]) }, data: { ...data, version: { increment: 1 } } })
-          : await tx.product.create({ data: productInput.parse(data) });
-        await tx.auditLog.create({ data: { actorId: actor.id, action: "product.save", resource: saved.id } });
-        return saved;
-      });
-
-      await invalidateMenu(); return json(result, method === "POST" ? 201 : 200);
+      const id = method === "PATCH" ? z.cuid().parse(parts[1]) : null;
+      if (isProductUpload(request)) await rateLimit(request, "product-photo", 20);
+      return json(await saveProduct(id, await productRequest(request), actor), id ? 200 : 201);
     }
 
     if (path === "orders" && method === "POST") {

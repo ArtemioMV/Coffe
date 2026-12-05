@@ -1,7 +1,9 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 import { db, type Prisma } from "@restaurant/database";
 import { cents, decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
+import type { Actor } from "@/lib/actor";
 import { secret } from "@/lib/env";
 import { digest } from "@/modules/identidad/service";
 import { serial } from "@/lib/transaction";
@@ -36,9 +38,30 @@ export async function guestSession(tx: Prisma.TransactionClient, token: string) 
   return session;
 }
 
+const visitCode = (attentionId: string) => createHmac("sha256", secret()).update(`guest-visit-code:${attentionId}`).digest("hex").slice(0, 8).toUpperCase();
+
+export async function guestVisitCode(attentionId: string, actor: Actor) {
+  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "Solo el personal a cargo puede compartir el código");
+  const attention = await db.attention.findFirst({ where: {
+    id: attentionId, closedAt: null, table: { active: true }, ...(actor.role === "WAITER" ? { waiterId: actor.id } : {})
+  }, select: { id: true } });
+  assert(attention, 404, "Cuenta no encontrada");
+  return { code: visitCode(attention.id) };
+}
+
+export async function verifyGuestVisit(token: string, input: unknown) {
+  const { code } = z.object({ code: z.string().trim().toUpperCase().regex(/^[0-9A-F]{8}$/) }).parse(input);
+  await serial(async tx => {
+    const session = await guestSession(tx, token);
+    assert(timingSafeEqual(Buffer.from(code), Buffer.from(visitCode(session.attentionId))), 422, "El código no corresponde a esta visita");
+    const verified = await tx.guestSession.updateMany({ where: { id: session.id, verifiedAt: null }, data: { verifiedAt: new Date() } });
+    if (verified.count) await tx.auditLog.create({ data: { actorId: session.id, action: "account.guest.verified", resource: session.attentionId } });
+  });
+}
+
 /**
  * Cuenta de la mesa vista por el cliente. El QR de la mesa es permanente y puede copiarse: hasta que el personal
- * confirme un pedido de esta sesión (verifiedAt) solo se muestra la mesa, sin importes ni comandas.
+ * confirme un pedido de esta sesión o el cliente ingrese el código de la visita, solo se muestra la mesa.
  */
 export async function guestAccount(token: string) {
   const session = await guestSession(db, token);
@@ -62,9 +85,9 @@ export async function guestAction(token: string, action: "call" | "bill", key: s
       return { ok: true };
     }
     const account = session.attention;
-    // Pedir la cuenta bloquea nuevos pedidos de la mesa: solo una sesión verificada (con un pedido confirmado por el personal).
+    // Pedir la cuenta bloquea nuevos pedidos de la mesa: solo una sesión verificada puede hacerlo.
     // Llamar al mozo sí se permite a cualquiera que escaneó el QR: solo genera un aviso.
-    assert(action === "call" || session.verifiedAt, 403, "Podrás pedir la cuenta desde aquí cuando el mozo confirme tu primer pedido. Mientras tanto, usa «Llamar al mozo».");
+    assert(action === "call" || session.verifiedAt, 403, "Pide a tu mozo el código de esta visita o espera que confirme tu pedido");
     assert(account.status === "OPEN" || (action === "call" && account.status !== "CLOSED"), 409, "La cuenta ya fue solicitada o pagada");
     if (action === "bill") {
       assert(!await tx.order.count({ where: { attentionId: account.id, status: "AWAITING_WAITER" } }), 409, "El mozo debe revisar los pedidos pendientes antes de preparar la cuenta");

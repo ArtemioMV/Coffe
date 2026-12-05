@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import sharp from "sharp";
 
 test("editar un plato conserva su publicación y disponibilidad", async ({ page }) => {
   await page.goto("/panel");
@@ -32,4 +33,35 @@ test("editar un plato conserva su publicación y disponibilidad", async ({ page 
     const refreshed = await (await api.get("/api/v1/catalog")).json();
     expect(refreshed.products.find((item: { id: string }) => item.id === product.id)).toMatchObject({ ...state, description: "Descripción corregida" });
   }
+});
+
+test("cargar una foto desde el panel la publica en la carta", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/panel?vista=catalog");
+  await page.getByLabel("Correo", { exact: true }).fill("admin@restaurante.test");
+  await page.getByLabel("Contraseña", { exact: true }).fill(process.env.SEED_PASSWORD!);
+  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+  await page.getByRole("button", { name: "Agregar plato", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Agregar a la carta" });
+  const name = `Plato con foto ${Date.now()}`;
+  await editor.getByLabel("Nombre", { exact: true }).fill(name);
+  await editor.getByLabel("Precio (S/)", { exact: true }).fill("12.50");
+  await editor.getByRole("combobox", { name: "Categoría", exact: true }).selectOption({ index: 1 });
+  const photo = await sharp({ create: { width: 200, height: 150, channels: 3, background: "#753617" } }).png().toBuffer();
+  await editor.getByLabel("Foto referencial").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: photo });
+  await expect(editor.getByRole("img", { name: "Vista previa de la foto nueva" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const saved = page.waitForResponse(response => response.url().endsWith("/api/v1/products") && response.request().method() === "POST");
+  await editor.getByRole("button", { name: "Guardar plato", exact: true }).click();
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  const { imageUrl } = await response.json();
+  const visitor = await browser.newPage({ baseURL });
+  try {
+    await visitor.goto("/carta");
+    const image = visitor.getByRole("img", { name, exact: true });
+    await image.scrollIntoViewIfNeeded();
+    await expect(image).toHaveAttribute("src", imageUrl);
+    await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(200);
+  } finally { await visitor.close(); }
 });

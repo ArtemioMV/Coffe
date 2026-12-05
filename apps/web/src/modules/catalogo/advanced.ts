@@ -5,6 +5,7 @@ import { serial } from "@/lib/transaction";
 import { type Actor } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { invalidateMenu } from "./service";
+import { removeReplacedPhoto } from "./product-editor";
 
 export async function saveAdvancedProduct(id: string, input: unknown, actor: Actor) {
   assert(actor.role === "ADMIN", 403, "Solo administración puede editar la carta");
@@ -13,6 +14,7 @@ export async function saveAdvancedProduct(id: string, input: unknown, actor: Act
   const result = await serial(async tx => {
     assert(await tx.kitchenStation.findUnique({ where: { code: values.station } }), 422, "Estación no registrada");
     assert((await tx.product.updateMany({ where: { id, version }, data: { ...values, version: { increment: 1 } } })).count, 409, "El producto cambió");
+    await removeReplacedPhoto(tx, { id, imageUrl: values.imageUrl });
     await tx.auditLog.create({ data: { actorId: actor.id, action: "product.advanced", resource: id } });
     await event(tx, "product.updated", id, "Carta actualizada", []);
     return tx.product.findUniqueOrThrow({ where: { id } });

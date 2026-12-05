@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("el mozo toma el pedido en la misma pestaña y va directo a cocina", async ({ page, playwright, baseURL }) => {
+test("el mozo toma el pedido en la misma pestaña y va directo a cocina", async ({ page, browser, playwright, baseURL }) => {
   const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
   expect((await admin.post("/api/v1/auth/login", { data: { email: "admin@restaurante.test", password: process.env.SEED_PASSWORD } })).status()).toBe(200);
   const table = await (await admin.post("/api/v1/tables", { data: { name: `MZ-${Date.now()}`, zone: "Pruebas", seats: 2 } })).json();
@@ -63,6 +63,23 @@ test("el mozo toma el pedido en la misma pestaña y va directo a cocina", async 
   await expect(page.locator(".thermal-ticket")).toContainText("Humitas de la casa");
   await expect(page.locator(".thermal-ticket")).toContainText("Caldo verde");
   await expect(page.locator(".thermal-ticket")).toContainText("S/ 27.00");
+
+  await page.getByRole("button", { name: "Volver", exact: true }).click();
+  await page.getByRole("button", { name: "Código de visita", exact: true }).click();
+  const code = await page.getByRole("dialog", { name: /Código de visita/ }).getByText(/^[0-9A-F]{8}$/).innerText();
+  const guest = await browser.newPage({ baseURL });
+  try {
+    await guest.goto(`/carta?mesa=${table.qrToken}`);
+    const account = guest.getByRole("region", { name: "Cuenta de la mesa" });
+    await account.getByRole("button", { name: "Ingresar código", exact: true }).click();
+    await expect(account.getByRole("button", { name: "Pedir la cuenta", exact: true })).toHaveCount(0);
+    const dialog = guest.getByRole("dialog", { name: "Código de visita" });
+    await dialog.getByLabel("Código de visita", { exact: true }).fill(code);
+    await dialog.getByRole("button", { name: "Ver mi cuenta", exact: true }).click();
+    await expect(account).toContainText("Total confirmado: S/ 27.00");
+    await account.getByRole("button", { name: "Pedir la cuenta", exact: true }).click();
+    await expect(account.getByRole("status")).toHaveText("El personal recibió tu solicitud de cuenta.");
+  } finally { await guest.close(); }
 
   await kitchen.dispose();
   await admin.dispose();
