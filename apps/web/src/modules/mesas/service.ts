@@ -1,27 +1,39 @@
 import { db, Role } from "@restaurant/database";
 import { assert } from "@/lib/http";
-import { serial, Actor } from "@/modules/pedidos/service";
+import { serial } from "@/lib/transaction";
+import { Actor } from "@/lib/actor";
+import { paidCents } from "@/modules/pedidos/order-model";
 import { cents } from "@restaurant/contracts";
+import { event, staffIds } from "@/modules/notificaciones/service";
 
 export async function openTable(tableId: string, actor: Actor) {
+  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "No tienes permiso para abrir atención");
   return serial(async tx => {
     const table = await tx.diningTable.findUnique({ where: { id: tableId } });
     assert(table?.active, 409, "Mesa desactivada o inexistente");
     const existing = await tx.attention.findFirst({ where: { tableId, closedAt: null } });
     assert(!existing, 409, "La mesa ya tiene una atención abierta");
-    return tx.attention.create({ data: { tableId, waiterId: actor.id } });
+    const attention = await tx.attention.create({ data: { tableId, waiterId: actor.id } });
+    await tx.auditLog.create({ data: { actorId: actor.id, action: "attention.open", resource: attention.id } });
+    await event(tx, "attention.open", attention.id, `Mesa ${table.name}: atención abierta`, (await staffIds(tx, ["ADMIN"])).filter(id => id !== actor.id));
+    return attention;
   });
 }
 export async function closeTable(tableId: string, actor: Actor, expectedAttentionId?: string) {
-  assert(actor.role === Role.ADMIN || actor.role === Role.CASHIER, 403, "Solo caja o administración puede cerrar la atención");
+  assert(["ADMIN", "SUPERVISOR", "CASHIER", "WAITER"].includes(actor.role), 403, "No tienes permiso para liberar la mesa");
   return serial(async tx => {
-    const attention = await tx.attention.findFirst({ where: { tableId, closedAt: null }, include: { orders: { include: { payments: true } } } });
+    const attention = await tx.attention.findFirst({ where: { tableId, closedAt: null }, include: { orders: { include: { payments: { include: { refunds: true } } } } } });
     assert(attention, 404, "La mesa no tiene atención abierta");
+    assert(actor.role !== "WAITER" || attention.waiterId === actor.id, 404, "Atención no encontrada");
     assert(!expectedAttentionId || attention.id === expectedAttentionId, 409, "La atención de esta mesa cambió");
-    const complete = attention.orders.every(o => ["REJECTED", "CANCELLED"].includes(o.status) || (o.status === "DELIVERED" && o.payments.reduce((s, p) => s + cents(p.amount.toFixed(2)), 0) === cents(o.total.toFixed(2))));
+    const billable = attention.orders.filter(o => !["REJECTED", "CANCELLED"].includes(o.status));
+    const total = billable.reduce((s, o) => s + cents(o.total.toFixed(2)), 0) - cents(attention.discount.toFixed(2)) + cents(attention.tip.add(attention.serviceCharge).toFixed(2));
+    const paid = attention.orders.reduce((s, o) => s + paidCents(o), 0);
+    const complete = billable.every(o => o.status === "DELIVERED") && paid === total;
     assert(complete, 409, "Hay pedidos pendientes de entrega o pago");
     await tx.auditLog.create({ data: { actorId: actor.id, action: "attention.close", resource: attention.id } });
-    return tx.attention.update({ where: { id: attention.id }, data: { closedAt: new Date() } });
+    await event(tx, "attention.close", attention.id, "Mesa liberada", (await staffIds(tx, ["ADMIN", "CASHIER"])).filter(id => id !== actor.id));
+    return tx.attention.update({ where: { id: attention.id }, data: { closedAt: new Date(), status: "CLOSED", version: { increment: 1 } } });
   });
 }
 export async function tableList(actor: Actor) {

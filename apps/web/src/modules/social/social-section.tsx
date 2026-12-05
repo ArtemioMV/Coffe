@@ -1,13 +1,12 @@
 import { connection } from "next/server";
-import { Facebook, Instagram, Music2, ArrowUpRight } from "lucide-react";
 import { socialSettings } from "./service";
-import { socialEmbed, type SocialLinks } from "./links";
-import { SocialPreview } from "./social-preview";
+import { extractSocialUrls, isFacebookPost, socialEmbed } from "./links";
+import { SocialCarousel, type SocialItem } from "./social-carousel";
 
 const profiles = [
-  { key: "facebook", label: "Facebook", Icon: Facebook },
-  { key: "instagram", label: "Instagram", Icon: Instagram },
-  { key: "tiktok", label: "TikTok", Icon: Music2 }
+  { key: "facebook", label: "Facebook" },
+  { key: "instagram", label: "Instagram" },
+  { key: "tiktok", label: "TikTok" }
 ] as const;
 
 export async function SocialSection() {
@@ -18,39 +17,87 @@ export async function SocialSection() {
   });
   if (!settings) return null;
 
-  const previews = [
-    { key: "instagramPost", title: "Publicación de Instagram", network: "Instagram" },
-    { key: "facebook", title: "Publicaciones de Facebook", network: "Facebook" },
-    settings.tiktokVideo
-      ? { key: "tiktokVideo", title: "Video de TikTok", network: "TikTok" }
-      : { key: "tiktok", title: "Perfil de TikTok", network: "TikTok" }
-  ] satisfies { key: Exclude<keyof SocialLinks, "instagram">; title: string; network: string }[];
-  if ([...profiles, ...previews].every(({ key }) => !settings[key])) return null;
+  const items: SocialItem[] = [];
+
+  // Instagram
+  const igPosts = extractSocialUrls(settings.instagramPost);
+  for (const href of igPosts) {
+    const src = socialEmbed("instagramPost", href);
+    if (src) {
+      items.push({
+        id: `ig-${href}`,
+        network: "Instagram",
+        title: "Publicación de Instagram",
+        href,
+        src
+      });
+    }
+  }
+
+  // Facebook
+  const fbPosts = extractSocialUrls(settings.facebook);
+  for (const href of fbPosts) {
+    const src = socialEmbed("facebook", href);
+    if (src) {
+      const isFbPost = isFacebookPost(href);
+      items.push({
+        id: `fb-${href}`,
+        network: "Facebook",
+        title: isFbPost ? "Publicación de Facebook" : "Publicaciones de Facebook",
+        href,
+        src
+      });
+    }
+  }
+
+  // TikTok
+  const ttVideos = extractSocialUrls(settings.tiktokVideo);
+  if (ttVideos.length > 0) {
+    for (const href of ttVideos) {
+      const src = socialEmbed("tiktokVideo", href);
+      if (src) {
+        items.push({
+          id: `tt-${href}`,
+          network: "TikTok",
+          title: "Video de TikTok",
+          href,
+          src
+        });
+      }
+    }
+  } else if (settings.tiktok) {
+    const src = socialEmbed("tiktok", settings.tiktok);
+    if (src) {
+      items.push({
+        id: "tt-profile",
+        network: "TikTok",
+        title: "Perfil de TikTok",
+        href: settings.tiktok,
+        src
+      });
+    }
+  }
+
+  const hasProfiles = profiles.some(({ key }) => Boolean(settings[key]));
+  if (!hasProfiles && items.length === 0) return null;
 
   return (
     <section className="posada-section social-section" aria-labelledby="social-title">
       <div className="section-header">
         <h2 id="social-title">Visita nuestras redes</h2>
       </div>
-      <div className="social-profiles">
-        {profiles.map(({ key, label, Icon }) => {
+      <div className="sr-only">
+        {profiles.map(({ key, label }) => {
           const href = settings[key];
-          return href && (
-            <a key={key} href={href}>
-              <Icon size={22} strokeWidth={1.6} aria-hidden />
+          const profileHref = href && href.split("\n")[0];
+          return profileHref && (
+            <a key={key} href={profileHref} target="_blank" rel="noopener noreferrer">
               {label}
-              <ArrowUpRight size={15} aria-hidden />
             </a>
           );
         })}
       </div>
-      <div className="social-posts">
-        {previews.map(({ key, title, network }) => {
-          const href = settings[key];
-          const src = href && socialEmbed(key, href);
-          return href && src && <SocialPreview key={key} title={title} network={network} href={href} src={src} />;
-        })}
-      </div>
+      <SocialCarousel items={items} />
     </section>
   );
 }

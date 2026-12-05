@@ -6,11 +6,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
-    const user = await currentUser();
+    const publicCatalog = new URL(request.url).searchParams.get("catalog") === "1";
+    const user = publicCatalog ? { id: "public:menu" } : await currentUser();
     assert(user, 401, "Inicia sesión");
     const encoder = new TextEncoder();
     let cursor = Number(request.headers.get("last-event-id") || new URL(request.url).searchParams.get("after") || 0);
     if (!Number.isSafeInteger(cursor) || cursor < 0) cursor = 0;
+    if (publicCatalog && !cursor) cursor = (await db.notification.aggregate({ where: { userId: "public:menu" }, _max: { sequence: true } }))._max.sequence ?? 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const started = Date.now();

@@ -2,18 +2,33 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import QRCode from "qrcode";
 import { db, Prisma } from "@restaurant/database";
-import { claimInput, feedbackInput, productInput, tableInput, transitionInput } from "@restaurant/contracts";
+import { claimInput, feedbackInput, parsePatch, productInput, tableInput, transitionInput } from "@restaurant/contracts";
 import { assert, body, checkOrigin, failure, HttpError, json } from "@/lib/http";
-import { business, origin } from "@/lib/env";
+import { origin } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
-import { currentUser, digest, login, logout, register, requireUser, requestReset, resetPassword } from "@/modules/identidad/service";
+import { currentUser, digest, login, logout, register, requireUser, requestReset, resetPassword, updateProfile } from "@/modules/identidad/service";
 import { menu, invalidateMenu } from "@/modules/catalogo/service";
-import { accessibleOrder, changeOrder, createOrder, listPanelOrders, orderView, serial } from "@/modules/pedidos/service";
+import { accessibleOrder, changeOrder, createOrder, listPanelOrders } from "@/modules/pedidos/service";
+import { orderView } from "@/modules/pedidos/order-model";
+import { serial } from "@/lib/transaction";
 import { closeTable, openTable, tableList } from "@/modules/mesas/service";
 import { notifications, staffIds, event } from "@/modules/notificaciones/service";
 import { payOrder, ticketData } from "@/modules/caja/service";
 import { googleReviewsEnabled, loadGoogleReviews } from "@/modules/inicio/google-reviews";
 import { socialInput, socialSettings, updateSocial } from "@/modules/social/service";
+import { changeItem } from "@/modules/pedidos/items";
+import { accountView, requestBill, reopenAccount } from "@/modules/cuentas/service";
+import { currentShift, openShift, closeShift } from "@/modules/caja/shifts";
+import { createGuestSession, guestAccount, guestAction } from "@/modules/cuentas/guest";
+import { editPendingOrder } from "@/modules/pedidos/edit";
+import { moveAttention } from "@/modules/mesas/transfers";
+import { loginPin } from "@/modules/identidad/staff";
+import { configuredBusiness, publicContact } from "@/modules/configuracion/service";
+import { withRequest } from "@/lib/request-context";
+import { readiness } from "@/lib/readiness";
+import { moveStock } from "@/modules/inventario/operations";
+import { architectureApi } from "@/modules/operacion/architecture-api";
+import { operation } from "@/modules/operacion/idempotency";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,14 +38,53 @@ const token = (r: Request) => r.headers.get("authorization")?.replace(/^Bearer /
 async function route(request: Request, context: Context) {
   try {
     const parts = (await context.params).path;
-    const path = parts.join("/");
+    let path = parts.join("/");
     const method = request.method;
     if (!["GET", "HEAD"].includes(method)) checkOrigin(request);
+    const adapted = await architectureApi(request, parts);
+    if (adapted) return adapted;
+    const aliases: Record<string, string> = { "public/carta": "menu", "public/pedidos": "orders", "public/cuenta": "public/account", "public/cuenta/solicitar": "public/account/request", "public/llamar-mozo": "public/call-waiter", "mozo/mesas": "tables", "mozo/pedidos": "orders", "mozo/pedidos/pendientes": "orders" };
+    path = aliases[path] ?? path;
+    if (parts[0] === "public" && parts[1] === "mesa" && parts[2] && method === "GET") {
+      await rateLimit(request, "table-session", 30);
+      const session = await createGuestSession(parts[2], randomBytes(24).toString("hex"));
+      return json({ sessionToken: session.token, expiresAt: session.expiresAt, account: await guestAccount(session.token) });
+    }
 
     if (path === "health" && method === "GET") return json({ status: "ok", service: "restaurant-api", version: "v1" });
-    if (path === "ready" && method === "GET") { await db.$queryRaw`SELECT 1`; return json({ database: "ok" }); }
+    if (path === "ready" && method === "GET") { const state = await readiness(); return json(state, state.ready ? 200 : 503); }
     if (path === "menu" && method === "GET") return json({ categories: await menu() });
-    if (path === "business" && method === "GET") return json({ ...business(), appName: process.env.NEXT_PUBLIC_APP_NAME || "Restaurante campestre" });
+    if (parts[0] === "public" && parts[1] === "table-session" && parts[2] && method === "POST") {
+      await rateLimit(request, "table-session", 30);
+      return json(await createGuestSession(z.string().min(16).max(150).parse(parts[2]), request.headers.get("idempotency-key")), 201);
+    }
+    if (path === "public/account" && method === "GET") return json(await guestAccount(token(request) || ""));
+    if (["public/account/request", "public/call-waiter"].includes(path) && method === "POST") {
+      await rateLimit(request, `table-call:${digest(token(request) || "").slice(0, 16)}`, 5);
+      return json(await guestAction(token(request) || "", path === "public/call-waiter" ? "call" : "bill", request.headers.get("idempotency-key")));
+    }
+    if (path === "cash/shifts" && method === "GET") return json({ shift: await currentShift(await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])) });
+    if (path === "cash/shifts" && method === "POST") return json(await openShift(await body(request), request.headers.get("idempotency-key"), await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])), 201);
+    if (parts[0] === "cash" && parts[1] === "shifts" && parts[3] === "close" && method === "POST") return json(await closeShift(z.cuid().parse(parts[2]), await body(request), await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])));
+    if (parts[0] === "accounts" && parts[1]) {
+      const actor = await requireUser(["ADMIN", "WAITER", "CASHIER"]);
+      const id = z.cuid().parse(parts[1]);
+      if (parts.length === 2 && method === "GET") return json(await accountView(id, actor));
+      if (["request-bill", "reopen"].includes(parts[2]) && method === "POST") {
+        const data = z.object({ version: z.number().int().min(0) }).parse(await body(request));
+        return json(await (parts[2] === "reopen" ? reopenAccount : requestBill)(id, data.version, actor));
+      }
+      if (parts[2] === "move" && method === "POST") return json(await moveAttention(id, await body(request), actor));
+    }
+    if (parts[0] === "items" && parts[2] === "transition" && method === "POST") {
+      const actor = await requireUser(["ADMIN", "WAITER", "KITCHEN"]);
+      const data = transitionInput.parse(await body(request));
+      return json({ order: await changeItem(z.cuid().parse(parts[1]), data.action, data.version, data.reason, actor) });
+    }
+    if (path === "business" && method === "GET") {
+      const [data, contact] = await Promise.all([configuredBusiness(), publicContact()]);
+      return json({ ...data, ...contact, appName: process.env.NEXT_PUBLIC_APP_NAME || "Restaurante campestre" });
+    }
     if (path === "public/reviews" && method === "GET") {
       if (!googleReviewsEnabled()) return json({ reviews: null });
       await rateLimit(request, "public-reviews", 20);
@@ -48,6 +102,12 @@ async function route(request: Request, context: Context) {
     }
 
     if (path === "auth/me" && method === "GET") return json({ user: await currentUser() });
+    if (path === "auth/me" && method === "PATCH") {
+      await rateLimit(request, "profile", 10);
+      const actor = await requireUser();
+      return json({ user: await updateProfile(actor.id, await body(request)) });
+    }
+    if (path === "auth/pin" && method === "POST") { await rateLimit(request, "auth", 10); return json({ user: await loginPin(await body(request)) }); }
     if (["auth/login", "auth/register"].includes(path) && method === "POST") {
       await rateLimit(request, "auth", 10);
       return json({ user: await (path.endsWith("login") ? login : register)(await body(request)) });
@@ -61,37 +121,43 @@ async function route(request: Request, context: Context) {
     if (parts[0] === "tables" && parts[1] === "resolve" && parts[2] && method === "GET") {
       await rateLimit(request, "tables", 120);
       const [table, actor] = await Promise.all([
-        db.diningTable.findUnique({ where: { qrToken: parts[2] }, include: { attentions: { where: { closedAt: null }, select: { id: true, waiterId: true } } } }),
+        db.diningTable.findUnique({ where: { qrToken: parts[2] }, include: { attentions: { where: { closedAt: null }, select: { id: true, waiterId: true, status: true } } } }),
         currentUser()
       ]);
       assert(table?.active, 404, "Mesa no disponible");
       const attention = table.attentions[0];
       // «mine»: quien mira la carta es el mozo de esta atención (o administración) y su pedido va directo a cocina.
-      const mine = Boolean(attention && actor && (actor.role === "ADMIN" || (actor.role === "WAITER" && attention.waiterId === actor.id)));
-      return json({ name: table.name, zone: table.zone, open: Boolean(attention), mine, id: mine ? table.id : undefined });
+      const mine = Boolean(attention && actor && (["ADMIN", "SUPERVISOR"].includes(actor.role) || (actor.role === "WAITER" && attention.waiterId === actor.id)));
+      const otherWaiter = Boolean(attention && actor?.role === "WAITER" && attention.waiterId !== actor.id);
+      return json({ name: table.name, zone: table.zone, open: Boolean(attention), ordering: attention?.status === "OPEN", mine, otherWaiter, id: mine ? table.id : undefined });
     }
     if (path === "tables" && method === "GET") { const actor = await requireUser(["ADMIN", "WAITER", "CASHIER"]); return json({ tables: await tableList(actor) }); }
     if (path === "tables" && method === "POST") {
       const actor = await requireUser(["ADMIN"]);
       const data = tableInput.parse(await body(request));
-      const table = await db.diningTable.create({ data: { ...data, qrToken: randomBytes(24).toString("base64url") } });
-      await db.auditLog.create({ data: { actorId: actor.id, action: "table.create", resource: table.id } });
+      const table = await serial(async tx => {
+        const zone = await tx.diningZone.upsert({ where: { name: data.zone }, create: { name: data.zone }, update: {} });
+        const result = await tx.diningTable.create({ data: { ...data, zoneId: zone.id, qrToken: randomBytes(24).toString("base64url") } });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "table.create", resource: result.id } });
+        await event(tx, "table.created", result.id, "Mesa registrada", []); return result;
+      });
       return json(table, 201);
     }
     if (parts[0] === "tables" && parts.length >= 2) {
       const id = z.cuid().parse(parts[1]);
       if (parts.length === 2 && method === "PATCH") {
         const actor = await requireUser(["ADMIN"]);
-        const data = tableInput.partial().parse(await body(request));
+        const data = parsePatch(tableInput, await body(request));
         const table = await serial(async tx => {
           if (data.active === false) assert(!await tx.attention.findFirst({ where: { tableId: id, closedAt: null } }), 409, "Cierra la atención antes de desactivar la mesa");
-          const result = await tx.diningTable.update({ where: { id }, data });
+          const zone = data.zone ? await tx.diningZone.upsert({ where: { name: data.zone }, create: { name: data.zone }, update: {} }) : null;
+          const result = await tx.diningTable.update({ where: { id }, data: { ...data, ...(zone ? { zoneId: zone.id } : {}), version: { increment: 1 } } });
           await tx.auditLog.create({ data: { actorId: actor.id, action: "table.update", resource: id } }); return result;
         });
         return json(table);
       }
       if (parts[2] === "open" && method === "POST") return json(await openTable(id, await requireUser(["ADMIN", "WAITER"])), 201);
-      if (parts[2] === "close" && method === "POST") return json(await closeTable(id, await requireUser(["ADMIN", "CASHIER"]), z.object({ attentionId: z.cuid().optional() }).parse(await body(request)).attentionId));
+      if (parts[2] === "close" && method === "POST") return json(await closeTable(id, await requireUser(["ADMIN", "CASHIER", "WAITER"]), z.object({ attentionId: z.cuid().optional() }).parse(await body(request)).attentionId));
       if (parts[2] === "qr" && method === "GET") {
         await requireUser(["ADMIN", "WAITER"]);
         const table = await db.diningTable.findUniqueOrThrow({ where: { id } });
@@ -100,14 +166,19 @@ async function route(request: Request, context: Context) {
       }
       if (parts[2] === "rotate-qr" && method === "POST") {
         const actor = await requireUser(["ADMIN"]);
-        const result = await db.diningTable.update({ where: { id }, data: { qrToken: randomBytes(24).toString("base64url") } });
-        await db.auditLog.create({ data: { actorId: actor.id, action: "table.rotate-qr", resource: id } }); return json(result);
+        const result = await serial(async tx => {
+          const updated = await tx.diningTable.update({ where: { id }, data: { qrToken: randomBytes(24).toString("base64url"), version: { increment: 1 } } });
+          await tx.auditLog.create({ data: { actorId: actor.id, action: "table.rotate-qr", resource: id } });
+          await event(tx, "table.qr.rotated", id, "QR de mesa rotado", []);
+          return updated;
+        });
+        return json(result);
       }
     }
 
     if (path === "catalog" && method === "GET") {
       await requireUser(["ADMIN"]);
-      return json({ categories: await db.category.findMany({ orderBy: { position: "asc" } }), products: await db.product.findMany({ orderBy: { name: "asc" }, include: { recipe: true } }) });
+      return json({ categories: await db.category.findMany({ orderBy: { position: "asc" } }), products: await db.product.findMany({ orderBy: { name: "asc" }, include: { recipe: true } }), stations: await db.kitchenStation.findMany({ where: { active: true } }) });
     }
     if (path === "categories" && method === "POST") {
       await requireUser(["ADMIN"]);
@@ -116,9 +187,17 @@ async function route(request: Request, context: Context) {
     }
     if (parts[0] === "products" && ["POST", "PATCH"].includes(method)) {
       const actor = await requireUser(["ADMIN"]);
-      const data = method === "POST" ? productInput.parse(await body(request)) : productInput.partial().parse(await body(request));
-      const result = method === "PATCH" ? await db.product.update({ where: { id: z.cuid().parse(parts[1]) }, data }) : await db.product.create({ data: productInput.parse(data) });
-      await db.auditLog.create({ data: { actorId: actor.id, action: "product.save", resource: result.id } });
+      // PATCH: solo los campos enviados; sin parsePatch, Zod repondría los valores por defecto y reactivaría el plato.
+      const data = method === "POST" ? productInput.parse(await body(request)) : parsePatch(productInput, await body(request));
+      const result = await serial(async tx => {
+        if (data.station) assert(await tx.kitchenStation.findFirst({ where: { code: data.station, active: true }, select: { id: true } }), 422, "Estación no encontrada o inactiva");
+        const saved = method === "PATCH"
+          ? await tx.product.update({ where: { id: z.cuid().parse(parts[1]) }, data: { ...data, version: { increment: 1 } } })
+          : await tx.product.create({ data: productInput.parse(data) });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "product.save", resource: saved.id } });
+        return saved;
+      });
+
       await invalidateMenu(); return json(result, method === "POST" ? 201 : 200);
     }
 
@@ -135,6 +214,7 @@ async function route(request: Request, context: Context) {
     if (parts[0] === "orders" && parts[1]) {
       const id = z.cuid().parse(parts[1]);
       if (parts.length === 2 && method === "GET") return json({ order: orderView(await accessibleOrder(id, await currentUser(), token(request))) });
+      if (parts[2] === "edit" && method === "POST") return json({ order: await editPendingOrder(id, await body(request), await requireUser(["ADMIN", "WAITER"])) });
       if (parts[2] === "transition" && method === "POST") {
         const actor = await requireUser(["ADMIN", "WAITER", "KITCHEN"]);
         const data = transitionInput.parse(await body(request));
@@ -148,6 +228,7 @@ async function route(request: Request, context: Context) {
         await rateLimit(request, "rating", 20);
         const order = await accessibleOrder(id, await currentUser(), token(request));
         assert(order.status === "DELIVERED", 409, "Solo puedes valorar pedidos entregados");
+        assert(!await db.rating.findUnique({ where: { orderId: id }, select: { id: true } }), 409, "Este pedido ya fue valorado");
         const data = z.object({ score: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).default("") }).parse(await body(request));
         return json(await db.rating.create({ data: { ...data, orderId: id } }), 201);
       }
@@ -160,39 +241,57 @@ async function route(request: Request, context: Context) {
     }
 
     if (path === "inventory" && method === "GET") {
-      await requireUser(["ADMIN", "KITCHEN"]);
+      await requireUser(["ADMIN", "SUPERVISOR", "KITCHEN"]);
       return json({ ingredients: await db.ingredient.findMany({ orderBy: { name: "asc" } }), movements: await db.stockMovement.findMany({ orderBy: { createdAt: "desc" }, take: 100, include: { ingredient: { select: { name: true, unit: true } } } }) });
     }
     if (path === "inventory" && method === "POST") {
       await requireUser(["ADMIN"]);
       const data = z.object({ name: z.string().trim().min(2).max(100), unit: z.enum(["kg", "g", "L", "ml", "unidad"]), minimum: z.string().regex(/^\d{1,7}(\.\d{1,3})?$/) }).parse(await body(request));
-      return json(await db.ingredient.create({ data }), 201);
+      const actor = (await currentUser())!;
+      return json(await serial(async tx => {
+        const created = await tx.ingredient.create({ data });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "inventory.create", resource: created.id } });
+        return created;
+      }), 201);
     }
     if (parts[0] === "inventory" && parts[2] === "movements" && method === "POST") {
       const actor = await requireUser(["ADMIN"]);
       const data = z.object({ quantity: z.string().regex(/^-?\d{1,7}(\.\d{1,3})?$/), reason: z.string().trim().min(5).max(300), kind: z.enum(["ENTRADA", "MERMA", "AJUSTE"]) }).parse(await body(request));
       const quantity = new Prisma.Decimal(data.quantity);
       assert(!quantity.isZero() && (data.kind !== "ENTRADA" || quantity.gt(0)) && (data.kind !== "MERMA" || quantity.lt(0)), 422, "Cantidad incompatible con el movimiento");
-      return json(await serial(async tx => {
+      const idemKey = request.headers.get("idempotency-key");
+      const work = async (tx: Prisma.TransactionClient) => {
         const ingredientId = z.cuid().parse(parts[1]);
-        const updated = await tx.ingredient.updateMany({ where: { id: ingredientId, ...(quantity.lt(0) ? { stock: { gte: quantity.abs() } } : {}) }, data: { stock: { increment: quantity } } });
-        assert(updated.count, 409, "El movimiento dejaría stock negativo");
-        return tx.stockMovement.create({ data: { ingredientId, quantity, reason: data.reason, kind: data.kind, actorId: actor.id } });
-      }), 201);
+        await moveStock(tx, { ingredientId, quantity, reason: data.reason, kind: data.kind, actorId: actor.id, referenceId: request.headers.get("idempotency-key") || "manual" });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "inventory.movement", resource: ingredientId } });
+        await event(tx, "inventory.updated", ingredientId, "Inventario actualizado", []);
+        return { ok: true };
+      };
+      return json(idemKey ? await operation("inventory.movement", { ingredientId: parts[1], ...data }, idemKey, actor, work) : await serial(work), 201);
     }
     if (parts[0] === "products" && parts[2] === "recipe" && method === "PUT") {
       await requireUser(["ADMIN"]);
       const items = z.array(z.object({ ingredientId: z.cuid(), quantity: z.string().regex(/^\d{1,7}(\.\d{1,3})?$/).refine(v => Number(v) > 0) })).max(100).parse(await body(request));
       assert(new Set(items.map(i => i.ingredientId)).size === items.length, 422, "Hay insumos repetidos");
       const productId = z.cuid().parse(parts[1]);
-      await db.$transaction(async tx => { await tx.recipeItem.deleteMany({ where: { productId } }); await tx.recipeItem.createMany({ data: items.map(i => ({ ...i, productId })) }); });
+      const actor = (await currentUser())!;
+      await serial(async tx => {
+        if (items.length) {
+          const activeCount = await tx.ingredient.count({ where: { id: { in: items.map(i => i.ingredientId) }, active: true } });
+          assert(activeCount === items.length, 422, "Uno o más insumos no existen o están inactivos");
+        }
+        await tx.recipeItem.deleteMany({ where: { productId } });
+        if (items.length) await tx.recipeItem.createMany({ data: items.map(i => ({ ...i, productId })) });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "product.recipe", resource: productId } });
+      });
+      await invalidateMenu();
       return json({ ok: true });
     }
 
     if (path === "suggestions" && method === "POST") { await rateLimit(request, "feedback", 8); return json(await db.suggestion.create({ data: feedbackInput.parse(await body(request)) }), 201); }
     if (path === "claims" && method === "POST") {
       await rateLimit(request, "claims", 8);
-      const provider = business();
+      const provider = await configuredBusiness();
       assert(provider.name && /^\d{11}$/.test(provider.ruc) && provider.address, 503, "Falta configurar los datos del proveedor. Solicita el Libro de Reclamaciones al personal.");
       const data = claimInput.parse(await body(request));
       const access = randomBytes(32).toString("base64url");
@@ -210,14 +309,20 @@ async function route(request: Request, context: Context) {
     }
     if (path === "feedback" && method === "GET") {
       await requireUser(["ADMIN"]);
-      const claims = await db.claim.findMany({ orderBy: { createdAt: "desc" }, take: 100, omit: { accessHash: true } });
-      return json({ claims, suggestions: await db.suggestion.findMany({ orderBy: { createdAt: "desc" }, take: 100 }), ratings: await db.rating.findMany({ orderBy: { createdAt: "desc" }, take: 100 }) });
+      const [claims, suggestions, ratings] = await Promise.all([
+        db.claim.findMany({ orderBy: { createdAt: "desc" }, take: 100, omit: { accessHash: true } }),
+        db.suggestion.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+        db.rating.findMany({ orderBy: { createdAt: "desc" }, take: 100 })
+      ]);
+      return json({ claims, suggestions, ratings });
     }
     if (parts[0] === "claims" && parts[1] && method === "PATCH") {
       const actor = await requireUser(["ADMIN"]);
       const data = z.object({ response: z.string().trim().min(10).max(4000) }).parse(await body(request));
       await db.$transaction(async tx => {
-        await tx.claim.update({ where: { id: z.cuid().parse(parts[1]) }, data: { response: data.response, respondedAt: new Date(), status: "RESPONDIDO" } });
+        const claimId = z.cuid().parse(parts[1]);
+        const updated = await tx.claim.updateMany({ where: { id: claimId, respondedAt: null }, data: { response: data.response, respondedAt: new Date(), status: "RESPONDIDO" } });
+        assert(updated.count === 1, 409, "Esta hoja de reclamación ya fue respondida");
         await event(tx, "claim.response", parts[1], "Respuesta a hoja", []);
         await tx.auditLog.create({ data: { actorId: actor.id, action: "claim.response", resource: parts[1] } });
       }); return json({ ok: true });
@@ -227,16 +332,29 @@ async function route(request: Request, context: Context) {
     if (parts[0] === "users" && parts[1] && method === "PATCH") {
       const actor = await requireUser(["ADMIN"]);
       assert(parts[1] !== actor.id, 409, "No cambies tus propios permisos desde esta pantalla");
-      const data = z.object({ role: z.enum(["ADMIN", "WAITER", "KITCHEN", "CASHIER", "CUSTOMER"]).optional(), active: z.boolean().optional() }).parse(await body(request));
-      await db.$transaction(async tx => { await tx.user.update({ where: { id: z.cuid().parse(parts[1]) }, data }); await tx.session.deleteMany({ where: { userId: parts[1] } }); await tx.auditLog.create({ data: { actorId: actor.id, action: "user.permissions", resource: parts[1] } }); });
+      const data = z.object({ role: z.enum(["ADMIN", "SUPERVISOR", "WAITER", "KITCHEN", "CASHIER", "CUSTOMER"]).optional(), active: z.boolean().optional() }).parse(await body(request));
+      await serial(async tx => { await tx.user.update({ where: { id: z.cuid().parse(parts[1]) }, data: data.role === "CUSTOMER" ? { ...data, pinHash: null } : data }); await tx.session.deleteMany({ where: { userId: parts[1] } }); await tx.auditLog.create({ data: { actorId: actor.id, action: "user.permissions", resource: parts[1] } }); });
       return json({ ok: true });
     }
     if (path === "reports" && method === "GET") {
-      await requireUser(["ADMIN", "CASHIER"]);
-      const [orders, payments, lowStock] = await Promise.all([db.order.groupBy({ by: ["status"], _count: true, _sum: { total: true } }), db.payment.aggregate({ _sum: { amount: true }, _count: true }), db.ingredient.findMany()]);
-      return json({ orders, collected: payments._sum.amount || "0.00", paymentCount: payments._count, lowStock: lowStock.filter(i => i.active && i.stock.lte(i.minimum)) });
+      await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"]);
+      const [orders, payments, byMethod, activeIngredients, refunds] = await Promise.all([
+        db.order.groupBy({ by: ["status"], _count: true, _sum: { total: true } }),
+        db.payment.aggregate({ _sum: { amount: true }, _count: true }),
+        db.payment.groupBy({ by: ["method"], _count: true, _sum: { amount: true } }),
+        db.ingredient.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+        db.refund.findMany({ include: { payment: { select: { method: true } } } })
+      ]);
+      return json({
+        orders,
+        collected: (payments._sum.amount || new Prisma.Decimal(0)).sub(refunds.reduce((sum, r) => sum.add(r.amount), new Prisma.Decimal(0))).toFixed(2),
+        paymentCount: payments._count,
+        byMethod: byMethod.map(m => ({ method: m.method, count: m._count, total: (m._sum.amount || new Prisma.Decimal(0)).sub(refunds.filter(r => r.payment.method === m.method).reduce((sum, r) => sum.add(r.amount), new Prisma.Decimal(0))).toFixed(2) })),
+        lowStock: activeIngredients.filter(i => i.stock.lte(i.minimum))
+      });
     }
     throw new HttpError(404, "Ruta no encontrada");
   } catch (error) { return failure(error); }
 }
-export { route as GET, route as POST, route as PATCH, route as PUT };
+const handled = (request: Request, context: Context) => withRequest(request, () => route(request, context));
+export { handled as GET, handled as POST, handled as PATCH, handled as PUT };

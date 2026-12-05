@@ -6,12 +6,20 @@ import { api, mutation } from "@/lib/client";
 import type { SocialLinks, SocialSettings } from "./links";
 
 const fields = [
-  ["facebook", "Página de Facebook"],
+  ["facebook", "Publicación o página de Facebook"],
   ["instagram", "Perfil de Instagram"],
   ["tiktok", "Perfil de TikTok"],
   ["instagramPost", "Publicación pública de Instagram"],
   ["tiktokVideo", "Video público de TikTok"]
 ] as const satisfies ReadonlyArray<readonly [keyof SocialLinks, string]>;
+
+const placeholders: Record<keyof SocialLinks, string> = {
+  facebook: "https://www.facebook.com/posadacajamarquina/posts/... (uno o varios enlaces, uno por línea)",
+  instagram: "https://www.instagram.com/posadacajamarquina/",
+  tiktok: "https://www.tiktok.com/@posadacajamarquina",
+  instagramPost: "https://www.instagram.com/reel/DJu4_fpSaXW/ (uno o varios enlaces, uno por línea)",
+  tiktokVideo: "https://www.tiktok.com/@posadacajamarquina/video/1234567890123456789 (uno o varios enlaces, uno por línea)"
+};
 
 export function AdminSocial({ busy, onError, run }: {
   busy: boolean;
@@ -54,14 +62,35 @@ export function AdminSocial({ busy, onError, run }: {
   return (
     <section className="surface">
       <h2>Perfiles y publicaciones de portada</h2>
-      <p>Pega enlaces públicos completos. Si dejas vacío el video de TikTok, se muestra el perfil.</p>
+      <p>Pega enlaces públicos de tus redes para cambiar las publicaciones mostradas en la portada (posts de Facebook, videos de TikTok o reels de Instagram).</p>
       <form className="form-grid" onSubmit={save} onChange={() => setSaved(false)} key={settings.version}>
-        {fields.map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input name={key} type="url" maxLength={512} defaultValue={settings[key] ?? ""} disabled={busy} />
-          </label>
-        ))}
+        {fields.map(([key, label]) => {
+          const isMulti = key === "facebook" || key === "instagramPost" || key === "tiktokVideo";
+          return (
+            <label key={key}>
+              {label}
+              {isMulti ? (
+                <textarea
+                  name={key}
+                  rows={2}
+                  maxLength={4096}
+                  defaultValue={settings[key] ?? ""}
+                  placeholder={placeholders[key]}
+                  disabled={busy}
+                />
+              ) : (
+                <input
+                  name={key}
+                  type="url"
+                  maxLength={512}
+                  defaultValue={settings[key] ?? ""}
+                  placeholder={placeholders[key]}
+                  disabled={busy}
+                />
+              )}
+            </label>
+          );
+        })}
         <div>
           <Button type="submit" disabled={busy}>Guardar redes sociales</Button>
         </div>

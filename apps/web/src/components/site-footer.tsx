@@ -1,9 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpenText, MapPin } from "lucide-react";
-import { brandLogo, brandName } from "@/lib/brand";
+import { brandAssets, brandName } from "@/lib/brand";
 import { business } from "@/lib/env";
 import { restaurantLocality } from "@/modules/inicio/location";
+import { FooterBusiness } from "./footer-business";
 
 export function SiteFooter() {
   // Solo datos configurados en .env (BUSINESS_*): nada se inventa en el pie.
@@ -13,11 +13,10 @@ export function SiteFooter() {
       <div className="posada-weave" aria-hidden="true" />
       <div className="footer-grid">
         <div className="footer-brand">
-          <Image src={brandLogo} width={56} height={56} alt="" />
           <div>
-            <strong>{brandName}</strong>
+            <Image src={brandAssets.horizontalInverse.src} width={288} height={96} alt={brandName} sizes="(max-width: 760px) 260px, 288px" />
             <p>Restaurante campestre de cocina cajamarquina.</p>
-            <p className="footer-place"><MapPin aria-hidden /> {address || restaurantLocality}</p>
+            <p className="footer-place"><FooterBusiness fallback={{ name: name || brandName, ruc, address: address || restaurantLocality }} field="address" /></p>
           </div>
         </div>
 
@@ -30,15 +29,15 @@ export function SiteFooter() {
 
         <nav aria-label="Atención al consumidor" className="footer-links">
           <h2>Atención al consumidor</h2>
-          <Link href="/libro-de-reclamaciones" className="site-text-link">
-            <BookOpenText aria-hidden /> Libro de Reclamaciones
-          </Link>
-          <Link href="/panel">Acceso del personal</Link>
+          <Link href="/libro-de-reclamaciones" className="site-text-link">Libro de Reclamaciones</Link>
         </nav>
       </div>
       <div className="footer-legal">
-        <small>© {new Date().getFullYear()} {name || brandName}</small>
-        {ruc && <small>RUC {ruc}</small>}
+        <small>© {new Date().getFullYear()} <FooterBusiness fallback={{ name: name || brandName, ruc, address }} field="name" /></small>
+        <div className="footer-legal-right">
+          <small><FooterBusiness fallback={{ name, ruc, address }} field="ruc" /></small>
+          <Link href="/panel" className="hidden-panel-link" aria-label="Mi cuenta" title="Acceso">·</Link>
+        </div>
       </div>
     </footer>
   );

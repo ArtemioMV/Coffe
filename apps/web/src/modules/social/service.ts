@@ -1,16 +1,24 @@
 import { db } from "@restaurant/database";
 import { z } from "zod";
 import { HttpError } from "@/lib/http";
-import { serial } from "@/modules/pedidos/service";
+import { serial } from "@/lib/transaction";
 import { parseSocialUrl, type SocialLinks } from "./links";
 
 function link(key: keyof SocialLinks, label: string) {
-  return z.string().trim().max(512).transform((value, context) => {
+  return z.string().trim().max(4096).transform((value, context) => {
     if (!value) return null;
-    const url = parseSocialUrl(key, value);
-    if (url) return url;
-    context.addIssue({ code: "custom", message: `Ingresa el enlace completo de ${label} (https://).` });
-    return z.NEVER;
+    const parts = value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+    if (!parts.length) return null;
+    const parsed: string[] = [];
+    for (const part of parts) {
+      const url = parseSocialUrl(key, part);
+      if (!url) {
+        context.addIssue({ code: "custom", message: `Ingresa el enlace completo de ${label} (https://).` });
+        return z.NEVER;
+      }
+      if (!parsed.includes(url)) parsed.push(url);
+    }
+    return parsed.join("\n");
   });
 }
 

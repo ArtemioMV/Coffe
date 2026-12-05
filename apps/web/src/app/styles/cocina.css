@@ -2,8 +2,19 @@
 .kitchen-overview > div { display: flex; gap: .45rem; align-items: center; color: var(--ink-secondary); font-size: .85rem; }
 .kitchen-overview > div svg { color: var(--carmine); }
 .kitchen-overview strong { font-size: 1.35rem; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
-.kitchen-search { flex: 1 1 14rem; max-width: 30rem; min-width: 0; margin: 0 0 0 auto; }
+.kitchen-station-tabs { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem; background: var(--cream); border: 1px solid var(--line); border-radius: 8px; }
+.kitchen-station-tabs button { display: inline-flex; align-items: center; gap: .3rem; min-height: calc(var(--control-height) - .4rem - 2px); padding: .15rem .75rem; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: var(--control-text); font-weight: 600; transition: background-color .15s, color .15s; }
+.kitchen-station-tabs button:hover:not(.active) { color: var(--brand-ink); background: var(--paper); }
+.kitchen-station-tabs button.active { background: var(--carmine); color: #fff; }
+.kitchen-station-tabs button.active svg { color: #fff; }
+.kitchen-search { flex: 1 1 14rem; max-width: 26rem; min-width: 0; margin: 0 0 0 auto; }
 .kitchen-divider { margin: .85rem 0; }
+.kitchen-consolidated { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem; margin-bottom: .9rem; padding: .6rem .85rem; background: var(--cream); border: 1px solid var(--line); border-radius: 10px; }
+.consolidated-label { font-size: .78rem; font-weight: 700; color: var(--brand-ink); white-space: nowrap; }
+.consolidated-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.consolidated-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .55rem; border-radius: 999px; background: var(--paper); border: 1px solid var(--line-strong); font-size: .8rem; color: var(--ink); }
+.consolidated-chip strong { color: var(--carmine); font-variant-numeric: tabular-nums; }
+.consolidated-chip.is-bar strong { color: var(--green); }
 .kitchen-history-note { font-size: .8rem; color: var(--muted); padding: .55rem .75rem 0; margin: 0; }
 .kitchen-lane[data-stage="PREPARING"] .order-card { border-inline-start-color: var(--gold); }
 .kitchen-lane[data-stage="DELIVERED"] .order-card { border-inline-start-color: var(--muted); }
@@ -56,7 +67,10 @@
 .kitchen-lane-orders { display: grid; gap: .65rem; padding: .6rem; }
 .kitchen-empty { padding: .8rem .4rem; margin: 0; color: var(--muted); font-size: .85rem; }
 .kitchen-lane .order-card { padding: .75rem; border-inline-start: 3px solid var(--carmine); }
+.kitchen-lane .order-card.order-delayed { border-inline-start-color: var(--red); background: #fffbfa; }
 .kitchen-lane .order-card.order-ready { border-color: var(--line); border-inline-start-color: var(--green); }
+.order-age { font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; padding: .1rem .45rem; border-radius: 999px; background: var(--cream); color: var(--ink-secondary); border: 1px solid var(--line); white-space: nowrap; }
+.order-age.is-delayed { background: #fdf0ee; border-color: #f0c4bd; color: var(--red); }
 .order-card-header h3 { color: var(--brand-ink); margin: 0 0 .3rem; }
 .order-table-label, .order-timestamp { display: flex; align-items: center; gap: .35rem; }
 .order-table-label { color: var(--ink-secondary); font-size: .85rem; }

@@ -17,7 +17,10 @@ export async function rateLimit(request: Request, group: string, max = 30) {
       count = Number(result);
     } catch { count = localCount(key); }
   } else count = localCount(key);
-  if (count > max) throw new HttpError(429, "Demasiados intentos. Espera un minuto.");
+  // Las pruebas E2E inician sesión decenas de veces por minuto desde la misma máquina (un solo bucket «local»).
+  // RESTAURANT_E2E solo lo fija scripts/e2e.mjs; en uso real el límite no cambia.
+  const limit = process.env.RESTAURANT_E2E === "true" ? max * 20 : max;
+  if (count > limit) throw new HttpError(429, "Demasiados intentos. Espera un minuto.");
 }
 function localCount(key: string) {
   const now = Date.now();

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, MessageSquare, Printer, Sparkles } from "lucide-react";
+import { Printer } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, mutation, dateTime } from "@/lib/client";
 
@@ -20,7 +20,6 @@ export function FeedbackForm() {
       <section className="surface">
         {sent ? (
           <div style={{ textAlign: "center", padding: "1.5rem 0" }}>
-            <CheckCircle2 size={28} aria-hidden style={{ margin: "0 auto .5rem", display: "block" }} />
             <h2 style={{ marginBottom: "0.5rem" }}>
               ¡Muchas gracias por tu sugerencia!
             </h2>
@@ -158,10 +157,7 @@ export function ClaimForm() {
 
       {receipt ? (
         <section className="surface claim-receipt">
-          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "1rem" }}>
-            <BookOpen size={28} />
-            <h2 style={{ margin: 0 }}>Constancia · Hoja #{receipt.number}</h2>
-          </div>
+          <h2 style={{ margin: "0 0 1rem" }}>Constancia · Hoja #{receipt.number}</h2>
 
           <div style={{ padding: "0.8rem 1rem", marginBottom: "1.5rem" }}>
             <strong>{receipt.provider.name}</strong> · RUC {receipt.provider.ruc}
@@ -235,9 +231,7 @@ export function ClaimForm() {
           <section className="surface">
             <form onSubmit={submit}>
               <fieldset disabled={!configured || busy} style={{ padding: 0, margin: 0 }}>
-                <legend style={{ marginBottom: "1.2rem" }}>
-                  1. Identificación del consumidor
-                </legend>
+                <legend className="form-section-title">1. Identificación del consumidor</legend>
 
                 <div className="form-grid">
                   <label>
@@ -268,9 +262,7 @@ export function ClaimForm() {
                   <input name="representative" maxLength={300} placeholder="Nombre del apoderado o tutor (opcional)" />
                 </label>
 
-                <h2 style={{ marginTop: "2rem", marginBottom: "1.2rem" }}>
-                  2. Tu hoja de reclamación
-                </h2>
+                <h2 className="form-section-title is-next">2. Tu hoja de reclamación</h2>
 
                 <label>
                   Tipo

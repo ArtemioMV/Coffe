@@ -5,6 +5,8 @@ import { db, Role } from "@restaurant/database";
 import { z } from "zod";
 import { assert } from "@/lib/http";
 import { secret, origin } from "@/lib/env";
+import { requestContext } from "@/lib/request-context";
+import { serial } from "@/lib/transaction";
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export const safeUser = (user: { id: string; name: string; email: string; role: Role; points: number }) => ({ id: user.id, name: user.name, email: user.email, role: user.role, points: user.points });
@@ -17,10 +19,11 @@ export async function currentUser() {
 export async function requireUser(roles?: Role[]) {
   const user = await currentUser();
   assert(user, 401, "Inicia sesión para continuar");
-  assert(!roles || roles.includes(user.role), 403, "No tienes permiso para esta operación");
+  const context = requestContext.getStore(); if (context) context.actorId = user.id;
+  assert(!roles || roles.includes(user.role) || (user.role === "SUPERVISOR" && roles.includes("WAITER")), 403, "No tienes permiso para esta operación");
   return user;
 }
-async function session(userId: string) {
+export async function session(userId: string) {
   secret();
   const token = randomBytes(32).toString("base64url");
   const hours = Math.max(1, Math.min(Number(process.env.SESSION_HOURS || 12), 72));
@@ -81,4 +84,42 @@ export async function resetPassword(input: unknown) {
     await tx.session.deleteMany({ where: { userId: reset.userId } });
   });
   return { message: "Contraseña actualizada. Inicia sesión nuevamente." };
+}
+
+const profileInput = z.object({
+  name: z.string().trim().min(2, "Ingresa al menos 2 caracteres").max(120).optional(),
+  currentPassword: z.string().min(1).max(100).optional(),
+  newPassword: z.string().min(10, "La nueva contraseña debe tener al menos 10 caracteres").max(100).optional()
+}).refine(v => v.name !== undefined || v.newPassword !== undefined, "No hay cambios para guardar");
+
+export async function updateProfile(userId: string, input: unknown) {
+  const data = profileInput.parse(input);
+  const current = await db.user.findUnique({ where: { id: userId } });
+  assert(current?.active, 404, "Usuario no encontrado");
+  let nextHash: string | undefined;
+  if (data.newPassword) {
+    assert(data.currentPassword, 422, "Ingresa tu contraseña actual para cambiarla");
+    const ok = await compare(data.currentPassword, current.passwordHash.replace(/^\$2y\$/, "$2b$"));
+    // 422, no 401: el panel trata todo 401 como sesión vencida y sacaría al usuario por equivocarse de contraseña.
+    assert(ok, 422, "La contraseña actual no es correcta");
+    nextHash = await hash(data.newPassword, 12);
+  }
+  const currentToken = (await cookies()).get("restaurant_session")?.value;
+  const updated = await serial(async tx => {
+    const user = await tx.user.update({
+      where: { id: userId },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(nextHash ? { passwordHash: nextHash } : {})
+      }
+    });
+    if (nextHash) {
+      await tx.session.deleteMany({
+        where: { userId, ...(currentToken ? { tokenHash: { not: digest(currentToken) } } : {}) }
+      });
+    }
+    await tx.auditLog.create({ data: { actorId: userId, action: nextHash ? "user.password.change" : "user.profile.update", resource: userId } });
+    return user;
+  });
+  return safeUser(updated);
 }

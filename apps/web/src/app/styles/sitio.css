@@ -8,37 +8,38 @@
   align-items: center;
   justify-content: space-between;
   gap: .75rem 1.25rem;
-  min-height: 62px;
+  min-height: 64px;
   padding: .5rem var(--page-gutter);
-  background: var(--paper);
+  background: var(--cream);
   color: var(--brand-ink);
-  border-bottom: 1px solid var(--line);
-  
+  border-bottom: 2px solid var(--gold);
+  box-shadow: var(--shadow-sm);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: .65rem;
+  gap: .7rem;
   font-family: Georgia, serif;
-  font-size: 1.2rem;
-  font-weight: 600;
+  font-size: 1.22rem;
+  font-weight: 400;
   line-height: 1.1;
   color: var(--brand-ink);
+  flex: 0 1 240px;
+  min-width: 0;
 }
 .brand img {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 2px solid #fff;
+  display: block;
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
 }
 .brand small {
   display: block;
   font-family: system-ui, sans-serif;
-  font-size: .68rem;
+  font-size: .66rem;
   font-weight: 700;
-  letter-spacing: .12em;
+  letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--gold-deep);
   margin-top: .15rem;
@@ -51,16 +52,16 @@
   align-items: center;
   gap: .4rem;
   min-height: var(--control-height);
-  padding: .25rem .75rem;
+  padding: .25rem .8rem;
   border-radius: 6px;
   background: transparent;
   color: var(--brand-ink);
   font-weight: 600;
-  transition: all .15s ease;
+  transition: background-color .15s ease, color .15s ease;
 }
 .site-nav svg { width: 16px; height: 16px; flex: none; }
 .site-nav a:hover, .nav-logout:hover:not(:disabled) {
-  background: var(--surface-alt);
+  background: var(--paper);
   color: var(--carmine);
 }
 .site-nav a[aria-current="page"] {
@@ -68,13 +69,10 @@
   box-shadow: inset 0 -2px 0 var(--gold);
   border-radius: 0;
 }
-.nav-account {
-  color: var(--brand-ink);
-}
 .nav-user {
   margin-left: .35rem;
   padding-left: .85rem;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--line-strong);
   border-radius: 0;
   color: var(--carmine);
 }
@@ -82,9 +80,8 @@
 .nav-toggle { display: none; }
 
 .site-footer {
-  border-top: 1px solid var(--line);
-  background: var(--paper);
-  color: var(--ink-secondary);
+  background: var(--brand-ink);
+  color: var(--cream);
   font-size: .85rem;
 }
 .footer-grid {
@@ -93,29 +90,36 @@
   gap: 2rem;
   padding: 2.25rem var(--page-gutter) 1.5rem;
 }
-.footer-brand { display: flex; align-items: flex-start; gap: .9rem; }
+.footer-brand { display: flex; align-items: flex-start; gap: .95rem; }
 .footer-brand img {
-  flex: none;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 2px solid #fff;
+  display: block;
+  width: 288px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  margin-bottom: .6rem;
 }
-.footer-brand strong { display: block; margin-bottom: .3rem; font: 600 1.15rem Georgia, serif; color: var(--brand-ink); }
-.footer-brand p { max-width: 36ch; margin: 0 0 .3rem; color: var(--muted); }
+.footer-brand strong {
+  display: block;
+  margin-bottom: .3rem;
+  font: 400 1.2rem Georgia, serif;
+  color: #fff;
+}
+.footer-brand p { max-width: 36ch; margin: 0 0 .35rem; color: #e8ded2; }
 .footer-place { display: flex; align-items: center; gap: .35rem; }
-.footer-place svg { width: 14px; height: 14px; flex: none; color: var(--gold-deep); }
+.footer-place svg { width: 14px; height: 14px; flex: none; color: var(--gold); }
 
-.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.footer-links { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; }
 .footer-links h2 {
   margin-bottom: .3rem;
-  font: 700 .75rem system-ui, sans-serif;
-  letter-spacing: .12em;
+  font: 700 .72rem system-ui, sans-serif;
+  letter-spacing: .14em;
   text-transform: uppercase;
-  color: var(--gold-deep);
+  color: #f3c96b;
 }
-.footer-links a { color: var(--ink-secondary); }
-.footer-links a:hover { color: var(--carmine); text-decoration: underline; text-underline-offset: 3px; }
-.footer-links a:focus-visible { outline-color: var(--gold-deep); }
+.footer-links a { color: #f5eee6; transition: color .15s ease; }
+.footer-links a:hover { color: #f3c96b; text-decoration: underline; text-underline-offset: 3px; }
+.footer-links a:focus-visible { outline-color: var(--gold); }
 .site-text-link {
   display: inline-flex;
   align-items: center;
@@ -124,20 +128,47 @@
   font-weight: 500;
   transition: color .15s ease;
 }
+.site-footer .site-text-link { color: #f5eee6; }
 .site-text-link svg { width: 15px; height: 15px; flex: none; color: var(--gold-deep); }
+.site-footer .site-text-link svg { color: #f3c96b; }
 .site-text-link:hover { color: var(--carmine); text-decoration: underline; text-underline-offset: 3px; }
+.site-footer .site-text-link:hover { color: #f3c96b; }
 
 .footer-legal {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: .5rem;
   padding: .9rem var(--page-gutter);
-  border-top: 1px solid var(--surface-alt);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
-.footer-legal small { font-size: .75rem; color: var(--muted); }
+.footer-legal small { font-size: .75rem; color: #d8cbbe; }
+.footer-legal-right {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+}
+/* Acceso discreto/oculto al panel de personal sin mostrar icono de inicio de sesión en la navegación pública */
+.hidden-panel-link {
+  display: inline-block;
+  padding: 0 .35rem;
+  color: #d8cbbe;
+  opacity: .22;
+  font-size: .85rem;
+  line-height: 1;
+  text-decoration: none;
+  transition: opacity .15s ease;
+}
+.hidden-panel-link:hover, .hidden-panel-link:focus-visible {
+  opacity: .85;
+  color: #f3c96b;
+}
 
 @media (max-width: 760px) {
+  .brand { flex-basis: 204px; }
+  .brand img { width: 204px; }
+  .footer-brand img { width: 260px; }
   .nav-toggle {
     display: inline-grid;
     place-items: center;
@@ -145,7 +176,7 @@
     height: 44px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
-    background: transparent;
+    background: var(--paper);
     color: var(--brand-ink);
   }
   .nav-toggle svg { width: 22px; height: 22px; }
@@ -159,8 +190,8 @@
     align-items: stretch;
     gap: 0;
     padding: .25rem var(--page-gutter) .75rem;
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
+    background: var(--cream);
+    border-bottom: 2px solid var(--gold);
     box-shadow: var(--shadow-lg);
   }
   .site-nav.open { display: flex; }
@@ -178,4 +209,22 @@
   .nav-logout { border-bottom: 0; }
   .footer-grid { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 }
-.nav-account-placeholder { display: inline-block; width: 7.5rem; min-height: var(--control-height); }
+
+/* Botón flotante de WhatsApp con mensajes listos (components/whatsapp-float.tsx) */
+.wa-float { position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: .6rem; }
+.wa-button { display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: 50%; background: #25d366; color: #fff; box-shadow: 0 8px 20px rgba(0, 0, 0, .22); cursor: pointer; }
+.wa-button svg { width: 30px; height: 30px; }
+.wa-button:hover { background: #1ebe5b; }
+.wa-button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.wa-panel { width: min(19rem, calc(100vw - 2rem)); padding: 1rem 1rem .6rem; background: var(--paper); border: 1px solid var(--line); border-top: 4px solid #25d366; border-radius: 12px; box-shadow: var(--shadow-lg); }
+.wa-panel-title { margin: 0; font-family: Georgia, serif; font-size: 1.05rem; color: var(--brand-ink); }
+.wa-panel-hint { margin: .2rem 0 .6rem; font-size: .8rem; color: var(--ink-secondary); }
+.wa-panel ul { margin: 0; padding: 0; list-style: none; }
+.wa-panel li + li { border-top: 1px solid var(--line); }
+.wa-panel a { display: flex; align-items: center; min-height: 40px; padding: .35rem .2rem; color: var(--ink); font-size: .9rem; text-decoration: none; }
+.wa-panel a:hover, .wa-panel a:focus-visible { color: #128c4a; }
+.wa-panel a.wa-own { color: var(--ink-secondary); font-style: italic; }
+@media (pointer: coarse) { .wa-panel a { min-height: 44px; } }
+/* En la carta del celular sube para no tapar la barra «Ver mi pedido». */
+@media (max-width: 760px) { body:has(.order-bar) .wa-float { bottom: 4.75rem; } }
+@media print { .wa-float { display: none; } }

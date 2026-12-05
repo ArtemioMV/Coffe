@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { cents } from "@restaurant/contracts";
+import { cents, decimal } from "@restaurant/contracts";
 import type { Product } from "@/lib/client";
 
-export type CartLine = { productId: string; quantity: number; notes: string };
-export type CartItem = CartLine & { product: Product };
+export type CartLine = { productId: string; quantity: number; notes: string; optionIds?: string[] };
+export type CartItem = CartLine & { product: Product; unitPrice: string };
 
 export const MAX_QUANTITY = 30;
 const MAX_NOTE = 200;
@@ -15,7 +15,7 @@ function readStored(storageKey: string): CartLine[] {
     if (!Array.isArray(stored)) return [];
     return stored
       .filter((i: CartLine) => typeof i.productId === "string" && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= MAX_QUANTITY)
-      .map((i: CartLine) => ({ productId: i.productId, quantity: i.quantity, notes: typeof i.notes === "string" ? i.notes.slice(0, MAX_NOTE) : "" }));
+      .map((i: CartLine) => ({ productId: i.productId, quantity: i.quantity, notes: typeof i.notes === "string" ? i.notes.slice(0, MAX_NOTE) : "", optionIds: Array.isArray(i.optionIds) ? i.optionIds.filter(v => typeof v === "string").slice(0, 40) : [] }));
   } catch {
     return [];
   }
@@ -54,20 +54,29 @@ export function useCart(storageKey: string, products: Product[]) {
   function setNote(productId: string, notes: string) {
     save(cart.map(i => (i.productId === productId ? { ...i, notes: notes.slice(0, MAX_NOTE) } : i)));
   }
+  function configure(productId: string, optionIds: string[]) {
+    const current = cart.find(i => i.productId === productId);
+    save(current ? cart.map(i => i.productId === productId ? { ...i, optionIds } : i) : [...cart, { productId, quantity: 1, notes: "", optionIds }]);
+  }
 
   function clear() {
     try {
       localStorage.removeItem(storageKey);
     } catch {}
     setCart([]);
+    idempotencyKey.current = "";
   }
 
   const items: CartItem[] = cart
-    .map(line => ({ ...line, product: products.find(p => p.id === line.productId) }))
+    .map(line => {
+      const product = products.find(p => p.id === line.productId);
+      const extra = product?.groups?.flatMap(g => g.options).filter(o => line.optionIds?.includes(o.id)).reduce((sum, o) => sum + cents(o.priceExtra), 0) ?? 0;
+      return { ...line, product, unitPrice: decimal((product ? cents(product.price) : 0) + extra) };
+    })
     .filter((i): i is CartItem => !!i.product);
   const count = items.reduce((sum, i) => sum + i.quantity, 0);
-  const total = items.reduce((sum, i) => sum + cents(i.product.price) * i.quantity, 0) / 100;
+  const total = items.reduce((sum, i) => sum + cents(i.unitPrice) * i.quantity, 0) / 100;
   const quantityOf = (productId: string) => cart.find(i => i.productId === productId)?.quantity ?? 0;
 
-  return { items, count, total, quantityOf, change, setNote, clear, idempotencyKey };
+  return { items, count, total, quantityOf, change, configure, setNote, clear, idempotencyKey };
 }

@@ -1,10 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { money } from "@restaurant/contracts";
+import { cents, decimal, money } from "@restaurant/contracts";
 import { dateTime, Order } from "@/lib/client";
+import { api, mutation } from "@/lib/client";
+import { brandAssets } from "@/lib/brand";
 
 export type TicketData = {
   order: Order;
@@ -14,18 +17,30 @@ export type TicketData = {
   payments: { amount: string; method: string }[];
 };
 
-/** Vista de impresión. Los datos llegan ya resueltos desde el servidor (page.tsx). */
+const typeNames: Record<string, string> = {
+  precuenta: "precuenta",
+  comanda: "comanda",
+  ticket: "ticket de pago"
+};
+
+/** Vista de impresión. Cálculos exactos en céntimos enteros; cocina solo ve su comanda. */
 export function Ticket({ data = null, error = "", type: initialType }: { data?: TicketData | null; error?: string; type: string }) {
   const router = useRouter();
-  const [type, setType] = useState(initialType);
-  // Vuelve a donde estaba (pedidos o la mesa); si se abrió directo, al panel.
+  const kitchenOnly = Boolean(data && data.account === null);
+  const [selectedType, setSelectedType] = useState(initialType);
+  const type = kitchenOnly ? "comanda" : selectedType;
+  const [printing, setPrinting] = useState(false), [printMessage, setPrintMessage] = useState("");
+  const printKeys = useRef<Record<string, string>>({});
+  useEffect(() => { if (data) void api<{ printing: boolean }>("operations/integrations").then(r => setPrinting(r.printing)).catch(() => {}); }, [data]);
   const back = () => (history.length > 1 ? router.back() : router.push("/panel"));
-  // Comanda: solo lo que cocina prepara de esta tanda. Precuenta y ticket: el pedido completo de la mesa.
+
   const whole = type !== "comanda" && data?.account && data.account.orders.length ? data.account : null;
-  const items = data ? (whole ? whole.orders.flatMap(o => o.items) : data.order.items) : [];
+  const items = data ? (whole ? whole.orders.flatMap(o => o.items) : data.order.items).filter(i => !["CANCELLED", "REJECTED"].includes(i.status)) : [];
   const notes = data ? (whole ? whole.orders.map(o => o.notes).filter(Boolean).join(" · ") : data.order.notes) : "";
-  const total = data ? Number(whole ? whole.total : data.order.total) : 0;
-  const paid = data ? Number(whole ? whole.paid : data.order.paid) : 0;
+  const totalCents = data ? cents(whole ? whole.total : data.order.total) : 0;
+  const paidCents = data ? cents(whole ? whole.paid : data.order.paid) : 0;
+  const dueCents = Math.max(0, totalCents - paidCents);
+
   const heading = data
     ? type === "comanda" && data.order.round > 1
       ? `Pedido #${data.order.accountNumber} · comanda ${data.order.round}`
@@ -34,28 +49,34 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
 
   return (
     <div className="page-shell">
-      <div className="print-controls" style={{ maxWidth: "600px", margin: "0 auto 2rem", padding: "1.5rem" }}>
-        <h1 style={{ marginBottom: "1rem" }}>
-          Imprimir {type}
-        </h1>
-        <label>
-          Tipo de documento
-          <select value={type} onChange={e => setType(e.target.value)}>
-            <option value="precuenta">Precuenta para la mesa</option>
-            <option value="comanda">Comanda interna de cocina</option>
-            <option value="ticket">Ticket interno de pago</option>
-          </select>
-        </label>
-        <div style={{ display: "flex", gap: "1rem", marginTop: "1rem" }}>
+      <div className="surface print-controls">
+        <div className="posada-weave qr-textil-top" aria-hidden="true" />
+        <h1>Imprimir {typeNames[type] ?? type}</h1>
+        {!kitchenOnly && (
+          <label>
+            Tipo de documento
+            <select value={type} onChange={e => setSelectedType(e.target.value)}>
+              <option value="precuenta">Precuenta para la mesa</option>
+              <option value="comanda">Comanda interna de cocina</option>
+              <option value="ticket">Ticket interno de pago</option>
+            </select>
+          </label>
+        )}
+        <div className="print-actions">
           <Button variant="outline" onClick={back}>
             <ArrowLeft size={16} aria-hidden /> Volver
           </Button>
           <Button onClick={() => window.print()} disabled={!data} className="button-primary">
             <Printer size={16} aria-hidden /> Imprimir documento
           </Button>
+          {printing && data && <Button variant="outline" onClick={() => {
+            printKeys.current[type] ||= crypto.randomUUID();
+            void mutation(`operations/print/${data.order.id}`, { type }, "POST", { "Idempotency-Key": printKeys.current[type] }).then(() => { delete printKeys.current[type]; setPrintMessage("Documento en cola de impresión. Verifica su salida en la impresora."); }).catch(e => setPrintMessage(e.message));
+          }}>Enviar a impresora del local</Button>}
         </div>
+        {printMessage && <p role="status">{printMessage}</p>}
         <p className="small-note">
-          Compatible con el diálogo de impresión del navegador. Ajusta papel térmico de 80 mm en tu impresora.
+          Compatible con impresoras térmicas de 80 mm y el diálogo de impresión del navegador.
         </p>
       </div>
 
@@ -63,42 +84,46 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
 
       {data && (
         <article className="thermal-ticket">
+          {type !== "comanda" && <Image src={brandAssets.wordmark.src} width={180} height={60} alt="" className="ticket-brand" loading="eager" unoptimized />}
           <h2>{data.business.name || "La Posada Cajamarquina"}</h2>
           {data.business.ruc && <p>RUC {data.business.ruc}</p>}
           {data.business.address && <p>{data.business.address}</p>}
-          <h3 style={{ margin: "8px 0", padding: "4px 0" }}>
-            {type.toUpperCase()}
-          </h3>
+          <h3 className="ticket-kind">{type.toUpperCase()}</h3>
           <p>
             {heading} · Mesa {data.order.tableName}<br />
             {dateTime(data.order.createdAt)}
+            {data.order.guestName ? ` · ${data.order.guestName}` : ""}
           </p>
 
-          <div style={{ padding: "6px 0", margin: "6px 0" }}>
+          <div className="ticket-lines">
             {items.map(i => (
-              <div className="receipt-line" key={i.id} style={{ padding: "4px 0" }}>
+              <div className="receipt-line" key={i.id}>
                 <div>
                   {i.quantity} × {i.name}
-                  {i.notes && <small style={{ display: "block", fontStyle: "italic" }}>*{i.notes}</small>}
+                  {type === "comanda" && (
+                    <small className="ticket-station">[{i.station === "BAR" ? "BARRA" : i.station === "KITCHEN" ? "COCINA" : i.station}]</small>
+                  )}
+                  {i.notes && <small className="ticket-item-note">*{i.notes}</small>}
+                  {i.modifiers?.map(option => <small key={option.id} className="ticket-item-note">+ {option.name}</small>)}
                 </div>
-                {type !== "comanda" && <span>{money(Number(i.price) * i.quantity)}</span>}
+                {type !== "comanda" && <span>{money(decimal(cents(i.price) * i.quantity))}</span>}
               </div>
             ))}
           </div>
 
-          {notes && <p style={{ fontStyle: "italic" }}>Nota: {notes}</p>}
+          {notes && <p className="ticket-order-note">Nota: {notes}</p>}
 
           {type !== "comanda" && (
             <>
-              <div className="cart-total" style={{ margin: "8px 0", paddingTop: "4px" }}>
+              <div className="cart-total ticket-total">
                 <strong>TOTAL</strong>
-                <strong>{money(total)}</strong>
+                <strong>{money(decimal(totalCents))}</strong>
               </div>
               {data.payments.map((p, i) => (
-                <p key={i} style={{ margin: "2px 0" }}>{p.method}: {money(p.amount)}</p>
+                <p key={i} className="ticket-payment-line">{p.method}: {money(p.amount)}</p>
               ))}
-              <p>
-                Saldo: {money(total - paid)}
+              <p className="ticket-due-line">
+                Saldo: {money(decimal(dueCents))}
               </p>
             </>
           )}
@@ -107,7 +132,7 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
             Documento de control interno.<br />
             No es boleta ni factura electrónica.
           </p>
-          <p style={{ marginTop: "8px", textAlign: "center" }}>
+          <p className="ticket-thanks">
             ¡Gracias por compartir nuestra mesa!
           </p>
         </article>

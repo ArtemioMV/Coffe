@@ -1,56 +1,65 @@
+import { serial } from "@/lib/transaction";
+import type { Actor } from "@/lib/actor";
+import { orderInclude, orderView, BILLABLE, paidCents, orderLabel } from "./order-model";
 import { createHmac } from "node:crypto";
-import { db, Prisma, OrderStatus, Role } from "@restaurant/database";
+import { db, Prisma, OrderStatus } from "@restaurant/database";
 import { orderInput, nextStatus, cents, decimal } from "@restaurant/contracts";
 import { assert, HttpError } from "@/lib/http";
 import { secret } from "@/lib/env";
 import { digest } from "@/modules/identidad/service";
 import { event, staffIds } from "@/modules/notificaciones/service";
+import { deriveOrderStatus } from "./items";
+import { guestSession } from "@/modules/cuentas/guest";
+import { quoteItems } from "@/modules/catalogo/quote";
+import { settings } from "@/modules/configuracion/service";
+import { refreshAccountCharges } from "@/modules/cuentas/charges";
 
-export type Actor = { id: string; role: Role };
-export const orderInclude = { items: true, attention: { include: { table: true } }, payments: true, parent: { select: { number: true } } } satisfies Prisma.OrderInclude;
-export type FullOrder = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
-/** Estados que forman parte de la cuenta: confirmados por el mozo y no anulados. */
-export const BILLABLE: OrderStatus[] = ["PENDING", "PREPARING", "READY", "DELIVERED"];
-export const paidCents = (order: { payments: { amount: Prisma.Decimal }[] }) => order.payments.reduce((sum, p) => sum + cents(p.amount.toFixed(2)), 0);
-/** «#12» para el pedido; «#12 · comanda 2» para lo que se sumó después. */
-export const orderLabel = (order: { number: number; round: number; parent?: { number: number } | null }) =>
-  order.round > 1 && order.parent ? `#${order.parent.number} · comanda ${order.round}` : `#${order.number}`;
+
 /**
- * Pedido abierto de la atención: el último pedido que aún tiene algo por cobrar (o por confirmar).
- * Mientras exista, lo nuevo que pida la mesa se suma como comanda; cobrado por completo, se abre otro.
+ * La atención mantiene una sola cuenta hasta que el mozo la libera.
  */
 async function openAccount(tx: Prisma.TransactionClient, attentionId: string) {
   const orders = await tx.order.findMany({ where: { attentionId }, include: { payments: true }, orderBy: { createdAt: "asc" } });
-  const root = [...orders].reverse().find(order => !order.parentId);
+  const root = orders.find(order => !order.parentId);
   if (!root) return null;
-  const group = orders.filter(order => order.id === root.id || order.parentId === root.id);
-  const pending = group.some(order => !["REJECTED", "CANCELLED"].includes(order.status) && paidCents(order) < cents(order.total.toFixed(2)));
-  return pending ? { root, round: Math.max(...group.map(order => order.round)) + 1 } : null;
+  return { root, round: orders.length + 1 };
 }
-export function orderView(order: FullOrder, internal = false) {
-  return { id: order.id, number: order.number, accountId: order.parentId ?? order.id, accountNumber: order.parent?.number ?? order.number, round: order.round, status: order.status, version: order.version, mode: order.mode,
-    guestName: order.guestName, notes: order.notes, total: order.total.toFixed(2), createdAt: order.createdAt,
-    acknowledgedAt: order.acknowledgedAt, tableName: order.attention?.table.name || "—", attentionId: internal ? order.attentionId : undefined,
-    paid: decimal(paidCents(order)),
-    items: order.items.map(item => ({ id: item.id, name: item.name, quantity: item.quantity, price: item.price.toFixed(2), notes: item.notes, station: item.station })) };
-}
-export async function serial<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try { return await db.$transaction(fn, { isolationLevel: "Serializable", timeout: 10000 }); }
-    catch (e) { if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034" && attempt < 2) continue; throw e; }
-  }
-}
-/** Descuenta insumos según receta. Se llama al confirmar (mozo) o al crear un pedido tomado por el propio mozo. */
-async function consumeStock(tx: Prisma.TransactionClient, order: { id: string; number: number; items: { productId: string; name: string; quantity: number }[] }, actorId: string) {
+/** Descuenta insumos según receta (agrupados y ordenados por id para evitar deadlocks) y alerta si alguno cae bajo mínimo. */
+async function consumeStock(tx: Prisma.TransactionClient, order: { id: string; number: number; items: { id: string; productId: string; name: string; quantity: number; recipeSnapshot?: Prisma.JsonValue }[] }, actorId: string) {
+  const config = await settings(tx);
+  const aggregated = new Map<string, { quantity: Prisma.Decimal; itemName: string; allocations: { itemId: string; quantity: Prisma.Decimal }[] }>();
   for (const item of order.items) {
     const product = await tx.product.findUnique({ where: { id: item.productId }, include: { recipe: true, category: true } });
     assert(product?.active && product.available && product.category.active, 409, `${item.name} no está disponible`);
-    for (const recipe of product.recipe) {
-      const quantity = recipe.quantity.mul(item.quantity);
-      const updated = await tx.ingredient.updateMany({ where: { id: recipe.ingredientId, active: true, stock: { gte: quantity } }, data: { stock: { decrement: quantity } } });
-      assert(updated.count === 1, 409, `Insumos insuficientes para ${item.name}`);
-      await tx.stockMovement.create({ data: { ingredientId: recipe.ingredientId, orderId: order.id, actorId, quantity: quantity.negated(), kind: "CONSUMO", reason: `Confirmación pedido #${order.number}` } });
+    const snapshot = item.recipeSnapshot as { version?: number; items?: { ingredientId: string; quantity: string }[] } | undefined;
+    const recipes = snapshot?.version === 1 && snapshot.items ? snapshot.items.map(r => ({ ...r, quantity: new Prisma.Decimal(r.quantity) })) : product.recipe;
+    for (const recipe of recipes) {
+      const qty = recipe.quantity.mul(item.quantity);
+      const prev = aggregated.get(recipe.ingredientId);
+      aggregated.set(recipe.ingredientId, {
+        quantity: prev ? prev.quantity.add(qty) : qty,
+        itemName: prev ? prev.itemName : item.name,
+        allocations: [...(prev?.allocations ?? []), { itemId: item.id, quantity: qty }]
+      });
     }
+  }
+  const lowAlerts: string[] = [];
+  for (const [ingredientId, entry] of [...aggregated.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const updated = await tx.ingredient.updateMany({
+      where: { id: ingredientId, active: true, ...(!config.data.allowNegativeStock ? { stock: { gte: entry.quantity } } : {}) },
+      data: { stock: { decrement: entry.quantity }, version: { increment: 1 } }
+    });
+    assert(updated.count === 1, 409, `Insumos insuficientes para ${entry.itemName}`);
+    await tx.stockMovement.createMany({
+      data: entry.allocations.map(allocation => ({ ingredientId, orderId: order.id, itemId: allocation.itemId, actorId, quantity: allocation.quantity.negated(), kind: "CONSUMO", reason: `Confirmación pedido #${order.number}` }))
+    });
+    const current = await tx.ingredient.findUnique({ where: { id: ingredientId }, select: { name: true, stock: true, minimum: true, unit: true } });
+    if (current && current.stock.lte(current.minimum)) {
+      lowAlerts.push(`${current.name} (${current.stock.toFixed(2)} ${current.unit})`);
+    }
+  }
+  if (lowAlerts.length) {
+    await event(tx, "stock.low", order.id, "Stock bajo mínimo", await staffIds(tx, ["ADMIN"]), lowAlerts.join(", "));
   }
 }
 /**
@@ -73,28 +82,32 @@ export async function createOrder(input: unknown, key: string | null, customerId
     assert(table?.active, 404, "Esta mesa no está disponible");
     const attention = await tx.attention.findFirst({ where: { tableId: table.id, closedAt: null } });
     assert(attention, 409, "Pide al mozo que abra la atención de tu mesa");
+    if (data.accountSession) assert((await guestSession(tx, data.accountSession)).attentionId === attention.id, 409, "La sesión corresponde a otra atención. Escanea el QR nuevamente.");
+    assert(attention.status === "OPEN", 409, "La cuenta está bloqueada. Pide al mozo que la reabra antes de agregar platos.");
     if (taker?.role === "WAITER") assert(attention.waiterId === taker.id, 403, "Esta mesa la atiende otro mozo");
-    const staff = taker && ["ADMIN", "WAITER"].includes(taker.role) ? taker : null;
+    const staff = taker && ["ADMIN", "SUPERVISOR", "WAITER"].includes(taker.role) ? taker : null;
+    const trusted = !staff && data.accountSession && (await settings(tx)).data.autoValidateTrusted && Boolean(await tx.order.findFirst({ where: { attentionId: attention.id, status: { in: BILLABLE } } }));
+    const confirmed = Boolean(staff || trusted);
     const ids = data.items.map(i => i.productId);
     assert(new Set(ids).size === ids.length, 422, "Agrupa las cantidades de cada plato");
-    const products = await tx.product.findMany({ where: { id: { in: ids }, active: true, available: true, category: { active: true } } });
-    assert(products.length === ids.length, 409, "Un plato ya no está disponible. Revisa la carta.");
-    const items = data.items.map(item => { const p = products.find(p => p.id === item.productId)!; assert(cents(item.expectedPrice) === cents(p.price.toFixed(2)), 409, `Cambió el precio de ${p.name}. Actualiza la carta y revisa tu pedido.`); return { productId: p.id, name: p.name, price: p.price, quantity: item.quantity, notes: item.notes, station: p.station }; });
-    const total = items.reduce((sum, item) => sum + cents(item.price.toFixed(2)) * item.quantity, 0);
-    const history = staff
-      ? { actorId: staff.id, status: "PENDING", reason: "Pedido tomado por el mozo; enviado a cocina" }
+    const items = await quoteItems(tx, data.items, !staff);
+    const total = items.reduce((sum, item) => sum + cents(item.price) * item.quantity, 0);
+    const history = confirmed
+      ? { actorId: staff?.id, status: "PENDING", reason: staff ? "Pedido tomado por el mozo; enviado a cocina" : "Autovalidación configurada para esta visita" }
       : { status: "AWAITING_WAITER", reason: "Pedido por QR; pendiente de confirmación" };
     const account = await openAccount(tx, attention.id);
-    const order = await tx.order.create({ data: { attentionId: attention.id, parentId: account?.root.id, round: account?.round ?? 1, customerId, guestName: data.guestName, notes: data.notes, total: decimal(total), idempotencyKey: key, requestHash, trackingHash: digest(token), status: staff ? "PENDING" : "AWAITING_WAITER", items: { create: items }, history: { create: history } }, include: orderInclude });
-    if (staff) {
-      await consumeStock(tx, order, staff.id);
+    const order = await tx.order.create({ data: { attentionId: attention.id, mode: table.type === "DELIVERY" ? "delivery" : table.type === "PARA_LLEVAR" ? "recojo" : "mesa", parentId: account?.root.id, round: account?.round ?? 1, customerId, guestName: data.guestName, notes: data.notes, total: decimal(total), idempotencyKey: key, requestHash, trackingHash: digest(token), status: confirmed ? "PENDING" : "AWAITING_WAITER", items: { create: items.map(item => ({ ...item, status: confirmed ? "PENDING" : "AWAITING_WAITER" })) }, history: { create: history } }, include: orderInclude });
+    await tx.auditLog.create({ data: { actorId: staff?.id ?? customerId ?? "guest", action: "order.create", resource: order.id } });
+    if (confirmed) {
+      await consumeStock(tx, order, staff?.id ?? "system");
       // Cocina recibe la comanda; si la tomó administración, también se entera el mozo de la mesa. Nadie se avisa a sí mismo.
-      const recipients = [attention.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])].filter(id => id !== staff.id);
+      const recipients = [attention.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])].filter(id => id !== staff?.id);
       await event(tx, "order.confirm", order.id, `Pedido ${orderLabel(order)}: comanda nueva`, recipients, `Mesa ${table.name}`);
     } else {
       await event(tx, "order.created", order.id, `Mesa ${table.name}: pedido ${orderLabel(order)} por confirmar`, [attention.waiterId, ...await staffIds(tx, ["ADMIN"])], "Revisa el pedido antes de enviarlo a cocina.");
     }
-    return { order: orderView(order, Boolean(staff)), token };
+    await refreshAccountCharges(tx, attention.id);
+    return { order: orderView(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude }), Boolean(staff)), token };
   });
 }
 export async function listPanelOrders(actor: Actor) {
@@ -103,7 +116,7 @@ export async function listPanelOrders(actor: Actor) {
     { status: "DELIVERED", attention: { closedAt: null } }
   ] } : {};
   // Una atención abierta debe seguir visible aunque haya cien comandas posteriores.
-  const staffHistory = ["ADMIN", "WAITER", "CASHIER"].includes(actor.role);
+  const staffHistory = ["ADMIN", "SUPERVISOR", "WAITER", "CASHIER"].includes(actor.role);
   let scope = where;
   if (staffHistory) {
     const recent = await db.order.findMany({ where, select: { id: true, parentId: true }, orderBy: { number: "desc" }, take: 100 });
@@ -127,26 +140,39 @@ export async function changeOrder(id: string, action: string, version: number, r
   return serial(async tx => {
     const order = await tx.order.findUnique({ where: { id }, include: orderInclude });
     assert(order, 404, "Pedido no encontrado");
-    if (actor.role === "WAITER") assert(order.attention?.waiterId === actor.id, 403, "Este pedido corresponde a otro mozo");
+    if (actor.role === "WAITER") assert(order.attention?.waiterId === actor.id, 404, "Pedido no encontrado");
     assert(order.version === version, 409, "El pedido cambió. Actualiza antes de continuar.");
     let status: string;
     try { status = nextStatus(order.status, action, actor.role); } catch (e) { throw new HttpError(409, (e as Error).message); }
     if (["reject", "cancel"].includes(action)) assert(reason.trim().length >= 5, 422, "Indica el motivo");
-    if (action === "cancel") assert(order.payments.length === 0, 409, "Resuelve el pago antes de cancelar");
+    if (action === "cancel") assert(paidCents(order) === 0, 409, "Resuelve el pago antes de cancelar");
     if (action === "acknowledge") assert(!order.acknowledgedAt, 409, "La recogida ya fue confirmada");
+    if (action === "acknowledge") await tx.orderItem.updateMany({ where: { orderId: id, status: "READY", acknowledgedAt: null }, data: { acknowledgedAt: new Date(), version: { increment: 1 } } });
+    if (action === "confirm") assert(order.attention?.status === "OPEN", 409, "La cuenta no está abierta");
+    if (action === "cancel") assert(new Set(order.items.map(i => i.status)).size === 1, 409, "Anula los platos individualmente cuando tienen estados distintos");
     // El consumo se descuenta al confirmar, nunca al enviar una solicitud por QR.
     if (action === "confirm") await consumeStock(tx, order, actor.id);
-    // Antes de comenzar la preparación se pueden devolver los insumos reservados.
+    // Antes de comenzar la preparación se pueden devolver los insumos reservados (en orden determinista por insumo).
     if (action === "cancel" && order.status === "PENDING") {
-      const movements = await tx.stockMovement.findMany({ where: { orderId: id, kind: "CONSUMO" } });
+      const movements = await tx.stockMovement.findMany({ where: { orderId: id, kind: "CONSUMO" }, orderBy: { ingredientId: "asc" } });
       for (const movement of movements) {
-        await tx.ingredient.update({ where: { id: movement.ingredientId }, data: { stock: { increment: movement.quantity.abs() } } });
+        await tx.ingredient.update({ where: { id: movement.ingredientId }, data: { stock: { increment: movement.quantity.abs() }, version: { increment: 1 } } });
         await tx.stockMovement.create({ data: { ingredientId: movement.ingredientId, orderId: id, actorId: actor.id, quantity: movement.quantity.abs(), kind: "DEVOLUCION", reason: `Cancelación antes de preparar #${order.number}` } });
       }
+    }
+    if (action !== "acknowledge") {
+      const from = action === "confirm" || action === "reject" ? "AWAITING_WAITER" : action === "prepare" ? "PENDING" : action === "ready" ? "PREPARING" : action === "deliver" ? "READY" : undefined;
+      const moved = await tx.orderItem.updateMany({ where: { orderId: id, ...(from ? { status: from as OrderStatus } : { status: { notIn: ["CANCELLED", "REJECTED", "DELIVERED"] } }) }, data: {
+        status: status as OrderStatus, version: { increment: 1 },
+        ...(action === "prepare" ? { preparedAt: new Date() } : action === "ready" ? { readyAt: new Date() } : action === "deliver" ? { deliveredAt: new Date() } : action === "cancel" ? { cancelledAt: new Date(), cancelReason: reason } : {})
+      } });
+      assert(moved.count > 0, 409, "No hay platos en la etapa requerida para esta acción");
+      status = deriveOrderStatus(await tx.orderItem.findMany({ where: { orderId: id }, select: { status: true } }));
     }
     const updated = await tx.order.updateMany({ where: { id, version }, data: { status: status as OrderStatus, version: { increment: 1 }, ...(action === "acknowledge" ? { acknowledgedAt: new Date() } : {}) } });
     assert(updated.count === 1, 409, "El pedido cambió");
     await tx.orderHistory.create({ data: { orderId: id, actorId: actor.id, status: action === "acknowledge" ? "ACKNOWLEDGED" : status, reason } });
+    await tx.auditLog.create({ data: { actorId: actor.id, action: `order.${action}`, resource: id } });
     // Confirmar o rechazar resuelve la solicitud «por confirmar»: ese aviso se cierra antes de crear los nuevos (la comanda de cocina queda abierta).
     if (["confirm", "reject"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
     const recipients = (action === "confirm" ? await staffIds(tx, ["ADMIN", "KITCHEN"]) : [order.attention?.waiterId, ...await staffIds(tx, ["ADMIN"])])
@@ -155,6 +181,7 @@ export async function changeOrder(id: string, action: string, version: number, r
     const title = action === "ready" ? `Mesa ${order.attention?.table.name}: pedido ${orderLabel(order)} listo` : `Pedido ${orderLabel(order)}: ${action === "confirm" ? "comanda nueva" : status.toLowerCase()}`;
     await event(tx, `order.${action}`, id, title, recipients, reason);
     if (["acknowledge", "deliver", "reject", "cancel"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
+    await refreshAccountCharges(tx, order.attentionId);
     const fresh = await tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude });
     return orderView(fresh, true);
   });

@@ -3,17 +3,14 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock3,
-  CookingPot,
   Sparkles,
   UtensilsCrossed,
-  Check,
-  Star,
-  MapPin,
   Flame
 } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { money, statusLabels } from "@restaurant/contracts";
+import { cents, decimal, money, statusLabels } from "@restaurant/contracts";
 import { api, mutation, Order, dateTime } from "@/lib/client";
+import { GuestAccount } from "@/modules/cuentas/guest-account";
 
 const STEPS = [
   { key: "AWAITING_WAITER", label: "Por confirmar", icon: Clock3 },
@@ -32,12 +29,13 @@ export function Tracking({ id }: { id: string }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState("");
   const [access, setAccess] = useState("");
+  const [tableToken, setTableToken] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [hoverRating, setHoverRating] = useState(5);
 
   useEffect(() => {
     const token = location.hash.slice(1) || sessionStorage.getItem(`order:${id}`) || "";
+    setTableToken(sessionStorage.getItem(`order-table:${id}`) || "");
     if (token) {
       sessionStorage.setItem(`order:${id}`, token);
       setAccess(token);
@@ -109,10 +107,8 @@ export function Tracking({ id }: { id: string }) {
                   style={{ position: "absolute", top: "18px", left: "10%", width: `${(currentIndex / (STEPS.length - 1)) * 80}%`, height: "4px", zIndex: 0, transition: "width 0.4s ease" }}
                 />
 
-                {STEPS.map((s, idx) => {
+                {STEPS.map(s => {
                   const Icon = s.icon;
-                  const isDone = idx <= currentIndex;
-                  const isCurrent = idx === currentIndex;
                   return (
                     <div key={s.key} style={{ display: "flex", flexDirection: "column", alignItems: "center", zIndex: 1 }}>
                       <div
@@ -129,8 +125,6 @@ export function Tracking({ id }: { id: string }) {
               </div>
             )}
 
-            <Clock3 size={34} aria-hidden />
-            
             {/* Este h2 es exactamente el que busca el test (ej: "Por confirmar" o "Entregado") */}
             <h2>{statusLabels[order.status]}</h2>
 
@@ -169,9 +163,10 @@ export function Tracking({ id }: { id: string }) {
               <div className="receipt-line" key={i.id}>
                 <div>
                   <strong>{i.quantity} × {i.name}</strong>
+                  <small>{statusLabels[i.status]}</small>
                   {i.notes && <small style={{ marginTop: "0.2rem" }}>Nota: {i.notes}</small>}
                 </div>
-                <strong>{money(Number(i.price) * i.quantity)}</strong>
+                <strong>{money(decimal(cents(i.price) * i.quantity))}</strong>
               </div>
             ))}
 
@@ -195,16 +190,14 @@ export function Tracking({ id }: { id: string }) {
           </section>
 
           {/* Valoración tras entrega */}
+          <GuestAccount orderId={id} tableToken={tableToken || undefined} />
           {order.status === "DELIVERED" && (
             <section className="surface">
               <h2 style={{ marginBottom: "0.6rem" }}>
                 ¿Cómo estuvo tu experiencia?
               </h2>
-              {saved ? (
-                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "1rem 1.4rem" }}>
-                  <CheckCircle2 size={24} />
-                  <span>Gracias por compartir tu valoración.</span>
-                </div>
+              {saved || order.rated ? (
+                <p style={{ padding: "1rem 1.4rem", margin: 0 }}>Gracias por compartir tu valoración.</p>
               ) : (
                 <form onSubmit={rate}>
                   <p style={{ marginBottom: "1.2rem" }}>

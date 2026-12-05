@@ -1,7 +1,7 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { QrCode, ShoppingBag, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { money, cents } from "@restaurant/contracts";
 import type { CartItem } from "./use-cart";
@@ -33,8 +33,13 @@ export function OrderPanel({
 }: Props) {
   const [reviewing, setReviewing] = useState(false);
 
+  useEffect(() => {
+    if (!items.length) setReviewing(false);
+  }, [items.length]);
+
   return (
     <aside className="order-panel" id="pedido-panel" aria-label="Tu pedido" tabIndex={-1}>
+      <div className="posada-weave order-panel-ribbon" aria-hidden="true" />
       <div className="order-panel-head">
         <h2>Tu pedido</h2>
         {count > 0 && (
@@ -46,7 +51,6 @@ export function OrderPanel({
 
       {!items.length ? (
         <div className="order-empty">
-          <ShoppingBag aria-hidden />
           <p>Aún no agregas platos.</p>
         </div>
       ) : (
@@ -83,7 +87,7 @@ export function OrderPanel({
           )}
           {!hasTable && (
             <Link className="site-text-link order-qr-link" href="/#como-pedir">
-              <QrCode aria-hidden /> Escanea el QR de tu mesa para pedir
+              Escanea el QR de tu mesa para pedir
             </Link>
           )}
         </>
@@ -111,7 +115,7 @@ function OrderLine({
     <li className="order-line">
       <div className="order-line-top">
         <strong>{name}</strong>
-        <span>{money((cents(item.product.price) * item.quantity) / 100)}</span>
+        <span>{money((cents(item.unitPrice) * item.quantity) / 100)}</span>
         <button
           type="button"
           className="order-remove"
