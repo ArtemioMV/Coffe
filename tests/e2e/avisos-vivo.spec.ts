@@ -54,15 +54,18 @@ test("mozo y cocina reciben avisos en paneles abiertos sin recargar", async ({ b
       .getByRole("article").filter({ has: kitchenPage.getByRole("heading", heading) });
     await expect(kitchenOrder("Nuevos")).toBeVisible();
 
-    await kitchenOrder("Nuevos").getByRole("button", { name: "Preparar plato", exact: true }).click();
-    await expect.poll(() => observed(waiterPage)).toContain("en preparación");
-    await kitchenOrder("En preparación").getByRole("button", { name: "Plato listo", exact: true }).click();
+    const waiterOrder = waiterPage.getByRole("article").filter({ has: waiterPage.getByRole("heading", heading) });
+    await kitchenOrder("Nuevos").getByRole("button", { name: "Iniciar preparación", exact: true }).click();
+    // «En preparación» no requiere nada del mozo: no le llega aviso, pero su pantalla se actualiza sola (canal silencioso).
+    await expect(waiterOrder.locator(".order-card-header .badge")).toHaveText("En preparación");
+    expect(await observed(waiterPage)).toBeNull();
+    await kitchenOrder("En preparación").getByRole("button", { name: "Marcar platos listos", exact: true }).click();
     await expect.poll(() => observed(waiterPage)).toContain("listo para recoger");
-    const pickup = waiterPage.getByRole("button", { name: "Voy a recoger el plato", exact: true });
+    const pickup = waiterOrder.getByRole("button", { name: "Voy a recoger", exact: true });
     await expect(pickup).toBeVisible();
     await pickup.click();
     await expect(pickup).toHaveCount(0);
-    await waiterPage.getByRole("button", { name: "Entregar plato", exact: true }).click();
+    await waiterOrder.getByRole("button", { name: "Confirmar entrega", exact: true }).click();
     await expect(kitchenOrder("Entregados")).toBeVisible();
 
     let { shift } = await (await cashier.get("/api/v1/cash/shifts")).json();

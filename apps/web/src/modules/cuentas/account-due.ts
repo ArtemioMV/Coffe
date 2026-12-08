@@ -22,5 +22,8 @@ export function accountTotals(group: Order[]) {
   return { billable, consumption, discount, charges, total, paid, due: Math.max(0, total - paid) };
 }
 
+/** Estado de la cuenta de la mesa con el mismo nombre en Mesas y en Caja. */
+export const accountStatusLabels: Record<string, string> = { OPEN: "Abierta", BILL_REQUESTED: "Pidió la cuenta", PAID: "Pagada", CLOSED: "Cerrada" };
+
 /** Clave de la cuenta: la atención de la mesa (o el pedido raíz si no tiene atención). La usa Caja para seleccionarla. */
 export const accountKey = (order: Order) => order.attentionId || order.accountId;

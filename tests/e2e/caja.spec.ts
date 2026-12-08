@@ -97,7 +97,8 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
   await comprobante.getByRole("button", { name: "Emitir ticket interno", exact: true }).click();
   await expect(page.locator(".toast").filter({ hasText: "Ticket interno registrado." })).toBeVisible();
   await expect(comprobante.locator(".cash-document-list")).toContainText(`Ticket interno ${ticketSeries}-1`);
-  await expect(comprobante.getByText("Boleta", { exact: true })).toBeVisible();
+  // Con facturación electrónica configurada queda la boleta; sin ella, la caja ve por qué no se ofrece.
+  await expect(comprobante.getByText(/^Boleta$|^Boleta y factura se habilitan/).first()).toBeVisible();
   await expect(comprobante.getByText("Ticket interno", { exact: true })).toHaveCount(0);
 
   // El recobro por platos funciona incluso tras dos correcciones completas del mismo consumo.

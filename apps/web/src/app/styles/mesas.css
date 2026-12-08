@@ -44,11 +44,11 @@
 .mesa-libre { --table-accent: var(--green); }
 .mesa-atencion { --table-accent: var(--carmine); }
 .mesa-tile:hover { background: var(--surface-alt); }
-.mesa-tile[aria-pressed="true"] { background: var(--carmine); border-color: var(--carmine); color: #fff; }
-.mesa-tile[aria-pressed="true"] .dot { background: #fff; }
+/* La mesa elegida se marca con un contorno, sin rellenarla: el color del borde y del punto sigue diciendo su estado
+   (antes una mesa libre elegida se pintaba de granate y parecía «en atención»). */
+.mesa-tile[aria-pressed="true"] { background: var(--surface-alt); outline: 2px solid var(--ink); outline-offset: 1px; }
 .mesa-tile-name { display: flex; align-items: center; gap: .45rem; font-weight: 700; overflow-wrap: anywhere; }
 .mesa-tile-name svg { flex: none; color: var(--table-accent); }
-.mesa-tile[aria-pressed="true"] svg { color: inherit; }
 .mesa-tile-state { font-size: .8rem; }
 
 .mesa-detail { position: sticky; top: 5rem; }

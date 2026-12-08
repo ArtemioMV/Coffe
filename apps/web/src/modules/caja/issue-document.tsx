@@ -36,10 +36,12 @@ export function IssueDocument({ accountId, amountCents, documents, run, busy }: 
   const live = documents.filter(d => d.status !== "REJECTED" && !d.annulled);
   const hasFiscal = live.some(d => d.type === "BOLETA" || d.type === "FACTURA");
   const hasTicket = live.some(d => d.type === "TICKET");
-  const kinds = (["BOLETA", "FACTURA", "TICKET"] as Kind[]).filter(k => k === "TICKET" ? !hasTicket : !hasFiscal);
+  // Sin facturación electrónica configurada solo se ofrece el ticket interno: antes venía marcada «Boleta» y la caja
+  // tenía que cambiarla a mano en cada cobro para poder emitir.
+  const fiscalReady = Boolean(data?.integrations.fiscal);
+  const kinds = (["BOLETA", "FACTURA", "TICKET"] as Kind[]).filter(k => k === "TICKET" ? !hasTicket : !hasFiscal && fiscalReady);
   const current = kinds.includes(kind) ? kind : kinds[0];
   const options = data?.series.filter(s => s.type === current) ?? [];
-  const fiscalOff = data && !data.integrations.fiscal && current !== "TICKET";
   const problem = current ? customerProblem(current, doc, name, amountCents) : null;
   // DNI en boleta y RUC en factura se consultan solos; el nombre se llena si estaba vacío o lo puso una consulta anterior.
   const autoName = useRef("");
@@ -52,7 +54,7 @@ export function IssueDocument({ accountId, amountCents, documents, run, busy }: 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setTried(true);
-    if (!current || problem || fiscalOff) return;
+    if (!current || problem) return;
     const seriesId = String(new FormData(e.currentTarget).get("seriesId") || options[0]?.id || "");
     if (!seriesId) return;
     const label = documentTypeLabel(current);
@@ -79,6 +81,7 @@ export function IssueDocument({ accountId, amountCents, documents, run, busy }: 
       )}
       {error && <p role="alert" className="error-banner">{error}</p>}
       {!data && !error && <p className="small-note">Cargando series…</p>}
+      {data && !fiscalReady && !hasFiscal && <p className="small-note">Boleta y factura se habilitan cuando se configure la facturación electrónica.</p>}
 
       {data && current && (
         <form onSubmit={submit} onChange={() => { key.current = crypto.randomUUID(); }} noValidate>
@@ -92,9 +95,7 @@ export function IssueDocument({ accountId, amountCents, documents, run, busy }: 
             ))}
           </fieldset>
 
-          {fiscalOff ? (
-            <p className="info-banner">La facturación electrónica aún no está configurada: por ahora solo puedes registrar un ticket interno.</p>
-          ) : !options.length ? (
+          {!options.length ? (
             <p className="info-banner">No hay una serie de {documentTypeLabel(current).toLocaleLowerCase("es")}. Créala en Gestión del restaurante → Configuración y personal.</p>
           ) : (
             <>

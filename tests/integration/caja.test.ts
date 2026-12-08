@@ -4,6 +4,7 @@ import { changeOrder, createOrder, listPanelOrders } from "@/modules/pedidos/ser
 import { payOrder } from "@/modules/caja/service";
 import { openShift } from "@/modules/caja/shifts";
 import { closeTable } from "@/modules/mesas/service";
+import { STAFF_CHANNEL } from "@/modules/notificaciones/service";
 import { expectStatus, key, openTable, orderBody, product, statusOf, user } from "./helpers";
 
 type Actor = Awaited<ReturnType<typeof user>>;
@@ -115,7 +116,9 @@ describe("cierre de mesa con saldo", () => {
     expect(await db.auditLog.count({ where: { actorId: cashier.id, resource: visit.id, action: "attention.close" } })).toBe(1);
     const notice = await db.outboxEvent.findFirstOrThrow({ where: { type: "attention.close", aggregateId: visit.id } });
     const recipients = (await db.notification.findMany({ where: { eventId: notice.id } })).map(row => row.userId);
-    expect(recipients).toEqual(expect.arrayContaining([waiter.id, kitchen.id]));
+    // Avisa solo al mozo de la mesa; cocina y el resto del personal refrescan por el canal silencioso.
+    expect(recipients).toEqual(expect.arrayContaining([waiter.id, STAFF_CHANNEL]));
+    expect(recipients).not.toContain(kitchen.id);
   });
 
   it("no cancela un pedido con pagos registrados", async () => {

@@ -1,7 +1,7 @@
 import { db } from "@restaurant/database";
 import { currentUser } from "@/modules/identidad/service";
 import { failure, assert } from "@/lib/http";
-import { watchCatalog } from "@/lib/catalog-watch";
+import { watchCatalog, watchStaff } from "@/lib/catalog-watch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,16 +39,23 @@ async function catalogStream(request: Request) {
   return new Response(stream, { headers: HEADERS });
 }
 
-/** Avisos del personal: cada usuario lee sus propias notificaciones (pocas conexiones, siempre con sesión). */
-async function staffStream(request: Request, userId: string) {
+/**
+ * Avisos del personal: cada usuario lee sus propias notificaciones (pocas conexiones, siempre con sesión).
+ * El personal recibe además `{"type":"refresh"}` (sin `id`, para no mover el cursor de sus avisos) cuando cambia
+ * algo del negocio: su pantalla se actualiza sin aviso ni sonido.
+ */
+async function staffStream(request: Request, userId: string, staff: boolean) {
   const encoder = new TextEncoder();
   let cursor = startCursor(request);
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let refresh = () => {};
+  const watch = staff ? await watchStaff(() => refresh()) : undefined;
   const started = Date.now();
   const stream = new ReadableStream({
     async start(controller) {
-      const stop = () => { stopped = true; if (timer) clearTimeout(timer); };
+      refresh = () => { if (!stopped) try { controller.enqueue(encoder.encode(`data: {"type":"refresh"}\n\n`)); } catch {} };
+      const stop = () => { stopped = true; watch?.stop(); if (timer) clearTimeout(timer); };
       request.signal.addEventListener("abort", stop, { once: true });
       const tick = async () => {
         if (stopped) { try { controller.close(); } catch {} return; }
@@ -65,7 +72,7 @@ async function staffStream(request: Request, userId: string) {
       };
       await tick();
     },
-    cancel() { stopped = true; if (timer) clearTimeout(timer); }
+    cancel() { stopped = true; watch?.stop(); if (timer) clearTimeout(timer); }
   });
   return new Response(stream, { headers: HEADERS });
 }
@@ -75,6 +82,6 @@ export async function GET(request: Request) {
     if (new URL(request.url).searchParams.get("catalog") === "1") return await catalogStream(request);
     const user = await currentUser();
     assert(user, 401, "Inicia sesión");
-    return await staffStream(request, user.id);
+    return await staffStream(request, user.id, user.role !== "CUSTOMER");
   } catch (e) { return failure(e); }
 }

@@ -91,7 +91,10 @@ Lista de control antes de entregar una pantalla del panel:
 - Cambiar rol, desactivar cuentas o renovar QR nunca ocurre con un solo clic: siempre ventana con confirmación.
 - Cifras en tablas a la derecha (`td.numeric`).
 - Sin saltos de diseño: lo que está arriba de la página no llega por streaming con `fallback={null}` ni se pide desde el navegador si puede venir del servidor; los textos que rotan reservan la altura del más largo. Sin `location.reload()`: reintentar solo los datos.
-- Un editor con cambios sin guardar no se recarga con el `refresh` del panel (los avisos en vivo lo disparan a cada rato y borraban lo marcado): cargar una vez y dejar que el 409 por versión avise si otra sesión cambió los datos.
+- Un editor con cambios sin guardar no se recarga con el `refresh` del panel (los avisos en vivo y el refresco silencioso lo disparan a cada rato y borraban lo marcado): cargar una vez y dejar que el 409 por versión avise si otra sesión cambió los datos.
+- No mostrar lo que aún no existe: sin «Saldo» ni «Imprimir precuenta» mientras ninguna comanda esté confirmada; sin cuadro «elige una cuenta» si no hay cuentas.
+- Tablas a 390 px: las columnas secundarias llevan `hide-narrow` y su dato se repite bajo el nombre con `<small className="show-narrow">`; la tabla va dentro de `.table-scroll`.
+- Áreas táctiles: los puntos de un carrusel miden 44 × 44 px aunque el punto dibujado sea pequeño (`::after`).
 
 Textos de la portada: salen de `HomeContent` (Panel → «Portada y redes»), no del código. Las páginas públicas no muestran horarios ni medios de pago que administración no haya escrito ahí.
 

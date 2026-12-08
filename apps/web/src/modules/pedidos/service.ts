@@ -3,7 +3,7 @@ import type { Actor } from "@/lib/actor";
 import { orderInclude, orderView, viewFor, paidCents, orderLabel } from "./order-model";
 import { createHmac } from "node:crypto";
 import { db, Prisma, OrderStatus } from "@restaurant/database";
-import { orderInput, nextStatus, cents, decimal } from "@restaurant/contracts";
+import { orderInput, nextStatus, cents, decimal, statusLabels } from "@restaurant/contracts";
 import { assert, HttpError } from "@/lib/http";
 import { secret } from "@/lib/env";
 import { digest } from "@/modules/identidad/service";
@@ -180,11 +180,17 @@ export async function changeOrder(id: string, action: string, version: number, r
     await tx.auditLog.create({ data: { actorId: actor.id, action: `order.${action}`, resource: id } });
     // Confirmar o rechazar resuelve la solicitud «por confirmar»: ese aviso se cierra antes de crear los nuevos (la comanda de cocina queda abierta).
     if (["confirm", "reject"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
-    const staff = await staffIds(tx, action === "reject" ? ["ADMIN"] : ["ADMIN", "KITCHEN"]);
-    const recipients = [action === "confirm" ? null : order.attention?.waiterId, ...staff]
-      .filter((v): v is string => !!v && v !== actor.id); // nadie recibe aviso de su propia acción
-    if (order.customerId) recipients.push(order.customerId);
-    const title = action === "ready" ? `Mesa ${order.attention?.table.name}: pedido ${orderLabel(order)} listo` : `Pedido ${orderLabel(order)}: ${action === "confirm" ? "comanda nueva" : status.toLowerCase()}`;
+    // Aviso con sonido solo para quien tiene que actuar: cocina al confirmar, el mozo cuando está listo, y todos ante un
+    // rechazo o cancelación. Los pasos intermedios refrescan los paneles por el canal silencioso.
+    const waiterId = order.attention?.waiterId;
+    const people = action === "confirm" ? await staffIds(tx, ["ADMIN", "KITCHEN"])
+      : action === "reject" ? [waiterId, ...await staffIds(tx, ["ADMIN"])]
+      : action === "cancel" ? [waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])]
+      : action === "ready" ? [waiterId]
+      : [];
+    const recipients = [...new Set([...people, order.customerId])].filter((v): v is string => !!v && v !== actor.id); // nadie recibe aviso de su propia acción
+    // Antes el título usaba el estado interno en inglés («Pedido #12: preparing»).
+    const title = action === "ready" ? `Mesa ${order.attention?.table.name}: pedido ${orderLabel(order)} listo` : `Pedido ${orderLabel(order)}: ${action === "confirm" ? "comanda nueva" : (statusLabels[status] ?? status).toLocaleLowerCase("es")}`;
     await event(tx, `order.${action}`, id, title, recipients, reason);
     if (["acknowledge", "deliver", "reject", "cancel"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
     await refreshAccountCharges(tx, order.attentionId);

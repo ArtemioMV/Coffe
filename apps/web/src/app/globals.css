@@ -342,6 +342,12 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .stat-grid .surface { display: flex; flex-direction: column; gap: .3rem; margin: 0; }
 .stat-grid strong { font: 600 1.5rem Georgia, serif; color: var(--ink); font-variant-numeric: tabular-nums; }
 .table-scroll { position: relative; overflow: auto; }
+/* Tablas en celular: las columnas secundarias se pliegan dentro de la primera para que la acción «⋮» quede a la vista. */
+.show-narrow { display: none; }
+@media (max-width: 560px) {
+  .hide-narrow { display: none; }
+  td small.show-narrow { display: block; }
+}
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: .85rem; }
 caption { text-align: left; font: 600 1.05rem Georgia, serif; color: var(--ink); margin-bottom: .6rem; }
 th { font-size: .75rem; font-weight: 600; color: var(--muted); }

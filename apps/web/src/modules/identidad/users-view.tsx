@@ -30,7 +30,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
   const roleLabel = (role: string) => (roleNames as Record<string, string>)[role] ?? role;
 
   return (
-    <section className="surface table-scroll" aria-labelledby="usuarios-titulo" aria-busy={!loaded}>
+    <section className="surface" aria-labelledby="usuarios-titulo" aria-busy={!loaded}>
       {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="table-head">
         <h2 id="usuarios-titulo">Usuarios</h2>
@@ -41,15 +41,15 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
         </label>
       </div>
       <p className="small-note">Para dar de alta a alguien del personal usa Gestión del restaurante → Configuración y personal. Aquí cambias su función o lo desactivas.</p>
-      <table>
+      <div className="table-scroll"><table>
         <caption className="sr-only">Usuarios del sistema</caption>
-        <thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Persona</th><th className="hide-narrow">Rol</th><th className="hide-narrow">Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {paged.pageItems.map(u => (
             <tr key={u.id}>
-              <td><strong>{u.name}</strong><small>{u.email}</small></td>
-              <td>{roleLabel(u.role)}</td>
-              <td><span className={`badge ${u.active ? "status-ready" : "status-rejected"}`}>{u.active ? "Activo" : "Desactivado"}</span></td>
+              <td><strong>{u.name}</strong><small>{u.email}</small><small className="show-narrow">{roleLabel(u.role)} · {u.active ? "Activo" : "Desactivado"}</small></td>
+              <td className="hide-narrow">{roleLabel(u.role)}</td>
+              <td className="hide-narrow"><span className={`badge ${u.active ? "status-ready" : "status-rejected"}`}>{u.active ? "Activo" : "Desactivado"}</span></td>
               <td>
                 <div className="row-actions">
                   {u.id === user.id ? <span className="small-note">Tu cuenta</span> : (
@@ -66,7 +66,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
           ))}
           {!paged.total && <tr><td colSpan={4}>{!loaded ? "Cargando usuarios…" : term ? `Nadie coincide con «${query}».` : "No hay usuarios."}</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       <Pagination {...paged} onPage={paged.setPage} label="usuarios" />
 
       <SidePanel open={Boolean(roleFor)} onClose={() => setRoleFor(null)} title={`Rol de ${roleFor?.name ?? ""}`} description="El cambio se aplica en su próximo ingreso o al recargar su panel." modal>

@@ -690,21 +690,32 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: .4rem;
-  margin-top: 1rem;
+  gap: 0;
+  margin-top: .5rem;
 }
+/* Área táctil de 44 px con el punto dibujado dentro, igual que los puntos del carrusel de portada. */
 .social-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--line-strong);
+  position: relative;
+  width: 44px;
+  height: 44px;
+  background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
 }
-.social-dot.active {
-  width: 20px;
+.social-dot::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  transform: translate(-50%, -50%);
   border-radius: 999px;
+  background: var(--line-strong);
+}
+.social-dot.active::after {
+  width: 20px;
   background: var(--carmine);
 }
 

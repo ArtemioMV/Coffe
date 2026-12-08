@@ -1,6 +1,6 @@
 # Notificaciones y alertas operativas
 
-La aplicación cuenta con bandeja persistente, SSE y consulta de respaldo. Las comandas avanzan por plato y estación. Cocina avisa al mozo asignado al comenzar la preparación y al marcar un plato listo. Al entregar, el cambio también llega a cocina. El cierre de la atención avisa a caja, cocina y al mozo asignado.
+La aplicación cuenta con bandeja persistente, SSE y consulta de respaldo. Las comandas avanzan por plato y estación. El aviso con sonido va solo a quien tiene que actuar: la comanda nueva a cocina y administración, el plato listo al mozo asignado (y al cliente registrado), el rechazo y la anulación a quienes deben enterarse, y el cierre de la atención al mozo si la cerró otra persona. Nadie recibe aviso de su propia acción. El resto del personal ve los cambios por un canal silencioso (`STAFF_CHANNEL`): su panel se actualiza en segundos sin aviso ni sonido. Un lote de cocina («Marcar platos listos») da un solo aviso por comanda.
 
 El panel vuelve a consultar los datos al reconectar y cada 15 segundos como respaldo. Si falla la consulta inicial de notificaciones, vuelve a intentar abrir la conexión. [DESARROLLO.md](DESARROLLO.md)
 

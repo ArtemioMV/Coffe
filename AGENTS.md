@@ -97,6 +97,23 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-08 (revisión 2) · Claude Code: avisos solo a quien actúa, un solo saldo en el servidor y pulido de pantallas
+
+Revisión completa sin funciones nuevas, recorriendo el sistema como cada rol (1440 y 390 px) y el flujo mesa → pedido → cocina → entrega → caja → cierre.
+
+- **Avisos con ruido.** Cada paso avisaba con campana a medio personal solo para que su pantalla se actualizara (abrir mesa sonaba en administración; «en preparación» al mozo; cerrar mesa a cocina, caja y administración; marcar listos tres platos daba tres campanas).
+  - Ahora el aviso va solo a quien tiene que hacer algo (detalle en la skill `notificaciones-tiempo-real`) y nunca a quien hizo la acción.
+  - Para que el resto se actualice igual: `event()` deja una fila en `STAFF_CHANNEL` (`staff:ops`); `watchStaff` (`lib/catalog-watch.ts`) manda `{"type":"refresh"}` sin `id` al personal conectado y el panel solo recarga.
+  - Lotes de cocina en una transacción con un aviso por comanda (`itemsBatch`, rutas `kds/items/lote/{preparar|listo}`).
+  - Títulos de aviso de pedido en español («en preparación»); antes salía el código de estado.
+- **Saldo en el servidor.** Cierre de mesa (`closeTable`), ticket/precuenta (`ticketData`) y cuenta del cliente QR (`guestAccount`) tenían fórmulas propias; ahora usan `accountBalance`, la misma de caja.
+- **Pedidos.** Cada plato repetía cuatro botones iguales a los de la comanda: ahora su acción solo se ve si va en otra etapa; el resto en «⋮», en la misma línea del plato. Sin «Saldo S/ 0.00» ni «Imprimir» en pedidos sin confirmar. Las herramientas de cuenta (descuento, división) salen de Pedidos: solo en Caja.
+- **Caja.** Acciones de la cuenta en una sola fila; sin el cuadro «elige una cuenta» cuando no hay cuentas; sin facturación electrónica solo se ofrece el ticket interno, con una nota (antes venía marcada «Boleta» y no se podía emitir).
+- **Mesas.** Estado de la cuenta en español («Pidió la cuenta», no `BILL_REQUESTED`); la mesa elegida se distingue con contorno y no con fondo oscuro; sin bloque de pedidos vacío en mesas libres.
+- **Usuarios a 390 px:** rol y estado bajo el nombre (`hide-narrow`/`show-narrow`), sin tabla cortada. **Portada:** puntos del carrusel con área táctil de 44 px.
+- **Pruebas ajustadas por cambio de comportamiento intencional:** `flujos.test` (el mozo ya no recibe «en preparación»), `caja.test` (cocina deja de recibir «atención cerrada»; recibe el refresco), `avisos-vivo.spec` (botones de lote y comprobación del refresco silencioso), `caja.spec` (boleta solo con facturación configurada). Nueva comprobación en `avanzado.test`: un lote da un solo aviso.
+- **Verificación:** `typecheck` OK; 389 unitarias; 108 de integración; E2E 33/33; recorrido visual temporal (todos los roles, 1440 y 390 px) sin desbordes ni errores de consola, ya borrado; escaneo de secretos sin hallazgos.
+
 ### 2026-12-08 (revisión) · Claude Code: un solo lugar para cobrar, un solo saldo y formularios del mismo tamaño
 
 - **Pedidos → Caja.** Había dos formas de cobrar: Caja (turno, IGV, división, vuelto, comprobante) y un formulario reducido dentro de cada tarjeta de «Pedidos». Ahora solo se cobra en Caja.

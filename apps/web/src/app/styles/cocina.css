@@ -77,6 +77,9 @@
 .order-timestamp { margin-top: .35rem; }
 .order-item-line { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .order-item-line span { flex: none; font-variant-numeric: tabular-nums; }
+.order-item-line .order-item-qty { display: inline-flex; align-items: center; gap: .35rem; }
+/* Fila de acciones del plato sin botones a la vista (p. ej. «Deshacer» ya vencido): no deja hueco. */
+.order-item .order-actions:empty { display: none; }
 
 @media (max-width: 1250px) {
   .kitchen-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }

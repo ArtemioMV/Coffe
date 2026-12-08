@@ -13,7 +13,7 @@ import { methodLabel } from "./labels";
 import { EqualSplit } from "./equal-split";
 import { IssueDocument, type AccountDocument } from "./issue-document";
 import { Pagination, usePaged } from "@/components/pagination";
-import { accountKey, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
+import { accountKey, accountStatusLabels, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 
 type AccountDetail = {
   id: string; status: string; version: number; tableName: string;
@@ -24,7 +24,7 @@ type AccountDetail = {
   documents: AccountDocument[];
 };
 
-const statusText: Record<string, string> = { OPEN: "En consumo", BILL_REQUESTED: "Pidió la cuenta", PAID: "Pagada", CLOSED: "Cerrada" };
+const statusText = accountStatusLabels;
 
 type Summary = { key: string; attentionId?: string | null; tableName: string; number: number; status: string; since: string; total: number; due: number; awaiting: number; orders: Order[] };
 
@@ -125,7 +125,8 @@ export function CashDesk({ orders, user, run, busy, refresh = 0, initialAccount 
           // Al cobrar o emitir, la cuenta queda fijada en pantalla aunque deje de estar «por cobrar».
           ? <AccountPanel key={current.key} summary={current} orders={orders} user={user} busy={busy} shiftOpen={shiftOpen}
               run={(task, success) => { setSelected(current.key); return run(task, success); }} />
-          : <section className="surface cash-detail"><p className="empty-state">Elige una cuenta para ver su detalle y cobrar.</p></section>}
+          // Sin cuentas no hay nada que elegir: la lista ya lo dice y no se repite en una tarjeta vacía.
+          : accounts.length > 0 && <section className="surface cash-detail"><p className="empty-state">Elige una cuenta para ver su detalle y cobrar.</p></section>}
       </div>
 
       <FinancePanel user={user} refresh={refresh} onMutate={() => void run(async () => {}, false)} />
@@ -153,6 +154,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
   const payTarget = billable[0] ?? summary.orders[0];
   const dueCents = detail ? cents(detail.due) : summary.due;
   const taxPercent = detail ? Math.round(Number(detail.taxRate) * 1000) / 10 : null;
+  const canCollect = ["ADMIN", "CASHIER"].includes(user.role) && dueCents > 0 && billable.length > 0;
 
   return (
     <section className="surface cash-detail" aria-labelledby="cuenta-titulo">
@@ -212,31 +214,31 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         </div>
       )}
 
+      {/* Todas las acciones de la cuenta en una fila; el cobro va debajo. Antes estaban repartidas arriba y abajo del formulario. */}
       <div className="order-actions">
-        <Button asChild variant="outline">
-          <Link href={`/panel/ticket/${payTarget.id}?tipo=precuenta`}>Imprimir precuenta</Link>
-        </Button>
+        {billable.length > 0 && (
+          <Button asChild variant="outline">
+            <Link href={`/panel/ticket/${payTarget.id}?tipo=precuenta`}>Imprimir precuenta</Link>
+          </Button>
+        )}
         {detail && Number(detail.paid) > 0 && (
           <Button asChild variant="outline">
             <Link href={`/panel/ticket/${payTarget.id}?tipo=ticket`}>Imprimir ticket de pago</Link>
           </Button>
         )}
+        {canCollect && shiftOpen !== false && <EqualSplit dueCents={dueCents} onPick={amount => setPreset({ amount, nonce: Date.now() })} />}
+        <AccountTools group={summary.orders} user={user} run={run} busy={busy} />
       </div>
 
       {detail && summary.attentionId && ["ADMIN", "CASHIER"].includes(user.role) && cents(detail.due) === 0 && cents(detail.total) > 0 && (
         <IssueDocument accountId={summary.attentionId} amountCents={cents(detail.total) - cents(detail.tip)} documents={detail.documents} run={run} busy={busy} />
       )}
 
-      {["ADMIN", "CASHIER"].includes(user.role) && dueCents > 0 && billable.length > 0 && (
+      {canCollect && (
         shiftOpen === false
           ? <p className="info-banner">Abre tu turno de caja (arriba) para registrar cobros.</p>
-          : <>
-              <EqualSplit dueCents={dueCents} onPick={amount => setPreset({ amount, nonce: Date.now() })} />
-              <PaymentForm orderId={payTarget.id} dueCents={dueCents} run={run} busy={busy} preset={preset} />
-            </>
+          : <PaymentForm orderId={payTarget.id} dueCents={dueCents} run={run} busy={busy} preset={preset} />
       )}
-
-      <AccountTools group={summary.orders} user={user} run={run} busy={busy} />
     </section>
   );
 }

@@ -17,7 +17,23 @@ export function deriveOrderStatus(items: { status: string }[]): OrderStatus {
   return "PENDING";
 }
 
-export async function changeItem(id: string, action: string, version: number, reason: string, actor: Actor, transaction?: Prisma.TransactionClient) {
+const itemPhrase: Record<string, string> = { prepare: "en preparación", ready: "listo para recoger", acknowledge: "en recogida", deliver: "entregado", cancel: "anulado" };
+
+/**
+ * Quién recibe aviso (con sonido) de cada paso de un plato: solo quien tiene que hacer algo o quien lo espera.
+ * El resto de paneles se actualiza por el canal silencioso (`STAFF_CHANNEL`), sin avisos.
+ * Antes cada paso avisaba a mozo, administración, toda la cocina y el cliente: un pedido de cinco platos dejaba
+ * diez avisos con sonido en el teléfono del mozo.
+ */
+export async function itemRecipients(tx: Prisma.TransactionClient, action: string, waiterId?: string | null, customerId?: string | null) {
+  const people = action === "ready" ? [waiterId, customerId]
+    : action === "prepare" || action === "deliver" ? [customerId]
+    : action === "cancel" ? [waiterId, customerId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])]
+    : [];
+  return [...new Set(people.filter((v): v is string => Boolean(v)))];
+}
+
+export async function changeItem(id: string, action: string, version: number, reason: string, actor: Actor, transaction?: Prisma.TransactionClient, notify = true) {
   requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER", "KITCHEN"]);
   assert(["prepare", "ready", "acknowledge", "deliver", "cancel"].includes(action), 422, "Acción de plato inválida");
   const work = async (tx: Prisma.TransactionClient) => {
@@ -55,20 +71,44 @@ export async function changeItem(id: string, action: string, version: number, re
     await tx.order.update({ where: { id: order.id }, data: { status: derived, total: decimal(total), version: { increment: 1 } } });
     await tx.orderHistory.create({ data: { orderId: order.id, actorId: actor.id, status: `ITEM_${status}`, reason: `${item.name}: ${reason || action}${action === "cancel" && !["AWAITING_WAITER", "PENDING"].includes(item.status) ? " (merma, sin devolución de insumos)" : ""}` } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: `item.${action}`, resource: id } });
-    const recipients = [order.attention?.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"]), order.customerId].filter((v): v is string => Boolean(v) && v !== actor.id);
-    await event(tx, `order.item.${action}`, order.id,
-      `Mesa ${order.attention?.table.name || "—"}: ${item.name} ${action === "ready" ? "listo para recoger" : action === "deliver" ? "entregado" : action === "cancel" ? "anulado" : action === "acknowledge" ? "en recogida" : "en preparación"}`, recipients, reason, undefined, item.id);
-    if (["acknowledge", "deliver", "cancel"].includes(action)) await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: now } });
+    if (notify) {
+      const recipients = (await itemRecipients(tx, action, order.attention?.waiterId, order.customerId)).filter(v => v !== actor.id);
+      await event(tx, `order.item.${action}`, order.id,
+        `Mesa ${order.attention?.table.name || "—"}: ${item.name} ${itemPhrase[action]}`, recipients, reason, undefined, item.id);
+    }
+    if (["acknowledge", "deliver", "cancel"].includes(action)) {
+      await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: now } });
+      // El aviso de un lote («3 platos listos») no lleva plato: se cierra cuando ya no queda nada por recoger.
+      if (!items.some(i => i.status === "READY" && !i.acknowledgedAt)) await tx.notification.updateMany({ where: { orderId: order.id, itemId: null, acknowledgedAt: null }, data: { acknowledgedAt: now } });
+    }
     await refreshAccountCharges(tx, order.attentionId);
     return viewFor(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include: orderInclude }), actor);
   };
   return transaction ? work(transaction) : serial(work);
 }
 
-export async function readyBatch(items: { id: string; version: number }[], actor: Actor) {
+/**
+ * Cocina marca varios platos a la vez («Iniciar preparación», «Marcar platos listos»): todo o nada en una transacción
+ * y un solo aviso por comanda. Antes la pantalla mandaba una solicitud por plato: si una fallaba quedaba a medias y
+ * cada plato generaba su propio aviso.
+ */
+export async function itemsBatch(action: "prepare" | "ready", items: { id: string; version: number }[], actor: Actor) {
   assert(items.length > 0 && items.length <= 100 && new Set(items.map(i => i.id)).size === items.length, 422, "Selecciona entre 1 y 100 platos distintos");
   return serial(async tx => {
-    for (const item of [...items].sort((a, b) => a.id.localeCompare(b.id))) await changeItem(item.id, "ready", item.version, "", actor, tx);
+    for (const item of [...items].sort((a, b) => a.id.localeCompare(b.id))) await changeItem(item.id, action, item.version, "", actor, tx, false);
+    const rows = await tx.orderItem.findMany({ where: { id: { in: items.map(i => i.id) } }, select: { id: true, name: true, quantity: true, order: { select: { id: true, customerId: true, attention: { select: { waiterId: true, table: { select: { name: true } } } } } } } });
+    const byOrder = new Map<string, typeof rows>();
+    for (const row of rows) byOrder.set(row.order.id, [...(byOrder.get(row.order.id) ?? []), row]);
+    for (const [orderId, list] of byOrder) {
+      const { order } = list[0];
+      const plates = list.reduce((sum, row) => sum + row.quantity, 0);
+      const what = list.length === 1 ? list[0].name : `${plates} platos`;
+      const recipients = (await itemRecipients(tx, action, order.attention?.waiterId, order.customerId)).filter(v => v !== actor.id);
+      await event(tx, `order.item.${action}`, orderId, `Mesa ${order.attention?.table.name || "—"}: ${what} ${action === "ready" ? (list.length === 1 ? "listo para recoger" : "listos para recoger") : "en preparación"}`,
+        recipients, list.map(row => `${row.quantity} × ${row.name}`).join(", "), undefined, list.length === 1 ? list[0].id : undefined);
+    }
     return { ok: true };
   });
 }
+
+export const readyBatch = (items: { id: string; version: number }[], actor: Actor) => itemsBatch("ready", items, actor);

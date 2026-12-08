@@ -220,7 +220,9 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
         };
         stream.onerror = () => setConnection("Reconectando · consulta de respaldo activa");
         stream.onmessage = message => {
-          const notice = JSON.parse(message.data) as Notice;
+          const notice = JSON.parse(message.data) as Notice | { type: "refresh" };
+          // Cambio del negocio que no requiere acción de esta persona: solo se actualiza la pantalla.
+          if ("type" in notice) { void load(); return; }
           if (!known.current.has(notice.id)) {
             known.current.add(notice.id);
             // Mismo canal que los avisos de resultado: antes eran dos cajas en la misma esquina y se tapaban.

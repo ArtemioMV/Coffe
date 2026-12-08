@@ -8,7 +8,7 @@ import { money, statusLabels } from "@restaurant/contracts";
 import { PanelButton } from "@/components/side-panel";
 import { Select } from "@/components/select";
 import { Pagination, usePaged } from "@/components/pagination";
-import { accountKey, accountTotals } from "@/modules/cuentas/account-due";
+import { accountKey, accountStatusLabels, accountTotals } from "@/modules/cuentas/account-due";
 import { TableForm, TableMenu, canCloseTable, closeLabel, closeTable, tableRights } from "./table-menu";
 
 type Props = { tables: Table[]; orders: Order[]; user: User; run: Run; busy: boolean; initialTableId?: string | null; onSelect?: (id: string) => void; onCollect?: (accountKey: string) => void };
@@ -115,8 +115,8 @@ export function TablesView({ tables, orders, user, run, busy, initialTableId = n
                   </div>
                   <p className="mesa-detail-meta"><Users size={15} aria-hidden /> {selected.seats} {selected.seats === 1 ? "asiento" : "asientos"} <span>· {selected.zone}</span></p>
                   {selected.attentions[0] && <p className="mesa-detail-meta">Mozo: {selected.attentions[0].waiter.name}</p>}
-                  {selected.attentions[0] && <p className="mesa-detail-meta">Cuenta: {({ OPEN: "Abierta", BILL_REQUESTED: "Por pagar", PAID: "Pagada", CLOSED: "Cerrada" } as Record<string, string>)[selected.attentions[0].status]}</p>}
-                  <TableOrders orders={selectedOrders} onCollect={["ADMIN", "CASHIER"].includes(user.role) ? onCollect : undefined} />
+                  {selected.attentions[0] && <p className="mesa-detail-meta">Cuenta: {accountStatusLabels[selected.attentions[0].status] ?? selected.attentions[0].status}</p>}
+                  {selected.attentions[0] && <TableOrders orders={selectedOrders} onCollect={["ADMIN", "CASHIER"].includes(user.role) ? onCollect : undefined} />}
                   <PrimaryAction table={selected} user={user} run={run} busy={busy} resolved={resolvedFor(selectedOrders)} />
                 </aside>
               </div>

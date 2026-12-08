@@ -32,9 +32,10 @@ export async function ticketData(id: string, actor: Actor) {
   const order = await accessibleOrder(id, actor, null);
   if (actor.role === "KITCHEN") assert(!["AWAITING_WAITER", "REJECTED", "CANCELLED"].includes(order.status), 403, "Comanda aún no confirmada");
   // Precuenta y ticket son del pedido completo de la mesa: todas sus comandas confirmadas. Cocina solo ve su comanda.
-  const group = actor.role === "KITCHEN" ? [] : (await accountOrders(db, id)).filter(o => BILLABLE.includes(o.status));
-  const total = group.reduce((sum, o) => sum + cents(o.total.toFixed(2)), 0) - cents(order.attention?.discount.toFixed(2) || "0") + cents(order.attention ? order.attention.tip.add(order.attention.serviceCharge).toFixed(2) : "0");
-  const paid = group.reduce((sum, o) => sum + paidCents(o), 0);
+  const all = actor.role === "KITCHEN" ? [] : await accountOrders(db, id);
+  const group = all.filter(o => BILLABLE.includes(o.status));
+  // Mismo total y pagado que caja (accountBalance); el ticket nunca muestra otra cifra que la pantalla de cobro.
+  const { total, paid } = accountBalance(all, order.attention);
   return {
     order: viewFor(order, actor),
     account: actor.role === "KITCHEN" ? null : {

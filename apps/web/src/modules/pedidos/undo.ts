@@ -3,7 +3,7 @@ import { serial } from "@/lib/transaction";
 import { orderInclude, viewFor } from "@/modules/pedidos/order-model";
 import { type Actor, requireRole } from "@/lib/actor";
 import { deriveOrderStatus } from "./items";
-import { event, staffIds } from "@/modules/notificaciones/service";
+import { event } from "@/modules/notificaciones/service";
 
 export async function undoItem(id: string, version: number, actor: Actor) {
   requireRole(actor, ["ADMIN", "KITCHEN"], "Solo cocina puede corregir un marcado inmediato");
@@ -19,7 +19,8 @@ export async function undoItem(id: string, version: number, actor: Actor) {
     await tx.orderHistory.create({ data: { orderId: item.orderId, actorId: actor.id, status: `ITEM_UNDO_${status}`, reason: `Corrección inmediata de ${item.name}` } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: "item.undo", resource: id } });
     await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
-    await event(tx, "order.item.corrected", item.orderId, `${item.name}: cocina corrigió el marcado`, [item.order.attention?.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])].filter((u): u is string => Boolean(u) && u !== actor.id));
+    await event(tx, "order.item.corrected", item.orderId, `${item.name}: cocina corrigió el marcado`, // Solo importa al mozo si el plato ya figuraba listo para recoger; deshacer «en preparación» no cambia nada para él.
+      [item.status === "READY" ? item.order.attention?.waiterId : null].filter((u): u is string => Boolean(u) && u !== actor.id));
     return viewFor(await tx.order.findUniqueOrThrow({ where: { id: item.orderId }, include: orderInclude }), actor);
   });
 }

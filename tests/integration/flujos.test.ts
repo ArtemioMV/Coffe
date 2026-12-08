@@ -35,9 +35,8 @@ describe("cuenta de mesa y platos independientes", () => {
     await changeItem(b.id, "ready", 1, "", kitchen);
     expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PREPARING");
     const notices = await db.notification.findMany({ where: { userId: waiter.id, orderId: order.id, itemId: b.id } });
-    expect(notices.map(notice => notice.title)).toEqual(expect.arrayContaining([
-      expect.stringContaining("en preparación"), expect.stringContaining("listo para recoger")
-    ]));
+    // El mozo solo recibe lo que le toca hacer (recoger); «en preparación» le llega como refresco silencioso.
+    expect(notices.map(notice => notice.title)).toEqual([expect.stringContaining("listo para recoger")]);
     await changeItem(b.id, "deliver", 2, "", waiter);
     expect((await db.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("PREPARING");
     await expectStatus(changeItem(a.id, "ready", 0, "", kitchen), 409);

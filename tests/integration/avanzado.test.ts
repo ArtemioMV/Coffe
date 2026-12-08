@@ -99,6 +99,9 @@ it("un lote de cocina falla completo si uno de los platos cambió", async () => 
   expect(await db.orderItem.count({ where: { orderId: order.id, status: "READY" } })).toBe(0);
   await readyBatch(items.map(item => ({ id: item.id, version: item.version })), kitchen);
   expect(await db.orderItem.count({ where: { orderId: order.id, status: "READY" } })).toBe(2);
+  // Un solo aviso por comanda, no uno por plato (antes sonaban dos campanas seguidas).
+  const notices = await db.notification.findMany({ where: { userId: waiter.id, orderId: order.id, title: { contains: "listos para recoger" } } });
+  expect(notices).toHaveLength(1);
 });
 
 it("el ticket conserva precios y serie sin duplicar emisión", async () => {

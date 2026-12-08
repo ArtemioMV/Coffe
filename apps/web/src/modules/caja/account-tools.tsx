@@ -23,7 +23,7 @@ export function AccountTools({ group, user, run, busy }: { group: Order[]; user:
   if (!canDiscount && !canSplit) return null;
 
   return (
-    <div className="order-actions account-tools">
+    <>
       {canDiscount && (
         <PanelButton label="Descuento" title="Descuento autorizado" description="Queda registrado con tu usuario y el motivo." modal>
           {close => (
@@ -103,6 +103,6 @@ export function AccountTools({ group, user, run, busy }: { group: Order[]; user:
           {!!splits.length && paid && <p className="small-note">Las partes restantes siguen disponibles; también puedes registrar un pago por monto.</p>}
         </PanelButton>
       )}
-    </div>
+    </>
   );
 }

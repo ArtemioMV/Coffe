@@ -40,7 +40,8 @@ AWAITING_WAITER --reject--> REJECTED        cualquier no final --cancel(ADMIN)--
 ## Mesas y atenciones
 
 - Una sola `Attention` abierta (`closedAt: null`) por mesa; abrirla registra al mesero responsable.
-- Cerrar solo si todos los pedidos están `REJECTED/CANCELLED` o `DELIVERED` **y** pagados por completo; si no → 409 «Hay pedidos pendientes de entrega o pago».
+- Cerrar solo si todos los pedidos están `REJECTED/CANCELLED` o `DELIVERED` **y** pagados por completo; si no → 409 «Hay pedidos pendientes de entrega o pago». El saldo se calcula con `accountBalance` (`cuentas/balance.ts`), el mismo de caja, ticket y cuenta del cliente: no sumar pagos a mano (antes `closeTable` no restaba el descuento ni topaba el recargo).
+- Interfaz de pedidos: la acción de la comanda completa es la principal; la de cada plato solo queda a la vista si ese plato va en otra etapa que la comanda, si no va en «⋮». En cocina, «Iniciar preparación» y «Marcar platos listos» usan los lotes `kds/items/lote/{preparar|listo}` (`itemsBatch`): todo o nada y un solo aviso.
 - El QR (`qrToken`, 24 bytes aleatorios) identifica la mesa pero **no autoriza** nada por sí solo; se puede rotar (`rotate-qr`, auditado). Pedir por QR exige atención abierta.
 - Desactivar mesa con atención abierta → 409.
 

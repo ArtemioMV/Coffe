@@ -6,7 +6,7 @@ import { openTable, closeTable } from "@/modules/mesas/service";
 import { moveAttention } from "@/modules/mesas/transfers";
 import { changeOrder, listPanelOrders } from "@/modules/pedidos/service";
 import { orderView, viewFor } from "@/modules/pedidos/order-model";
-import { changeItem, readyBatch } from "@/modules/pedidos/items";
+import { changeItem, itemsBatch } from "@/modules/pedidos/items";
 import { accountView, requestBill, reopenAccount } from "@/modules/cuentas/service";
 import { openShift, closeShift, currentShift } from "@/modules/caja/shifts";
 import { payOrder } from "@/modules/caja/service";
@@ -43,7 +43,7 @@ export async function architectureApi(request: Request, parts: string[]) {
   }
   if (resource === "items" && method === "POST") {
     const actor = await requireUser(area === "kds" ? ["ADMIN", "KITCHEN"] : ["ADMIN", "WAITER"]);
-    if (area === "kds" && rawId === "lote" && action === "listo") return json(await readyBatch(z.object({ items: z.array(z.object({ id: z.cuid(), version: z.number().int().min(0) })).min(1).max(100) }).parse(await body(request)).items, actor));
+    if (area === "kds" && rawId === "lote" && (action === "listo" || action === "preparar")) return json(await itemsBatch(action === "listo" ? "ready" : "prepare", z.object({ items: z.array(z.object({ id: z.cuid(), version: z.number().int().min(0) })).min(1).max(100) }).parse(await body(request)).items, actor));
     const actions: Record<string, string> = area === "kds" ? { preparar: "prepare", listo: "ready" } : { entregar: "deliver", anular: "cancel" };
     if (actions[action]) { const data = transition.parse(await body(request)); return json({ order: await changeItem(z.cuid().parse(rawId), actions[action], data.version, data.reason, actor) }); }
   }

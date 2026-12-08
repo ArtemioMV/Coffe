@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { db, type Prisma } from "@restaurant/database";
-import { cents, decimal } from "@restaurant/contracts";
+import { decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { type Actor, requireRole } from "@/lib/actor";
 import { secret } from "@/lib/env";
@@ -9,6 +9,7 @@ import { digest } from "@/modules/identidad/service";
 import { serial } from "@/lib/transaction";
 import { orderInclude, orderView } from "@/modules/pedidos/order-model";
 import { event, staffIds } from "@/modules/notificaciones/service";
+import { accountBalance } from "./balance";
 
 export async function createGuestSession(qrToken: string, key: string | null) {
   assert(key && /^[a-zA-Z0-9_-]{20,100}$/.test(key), 400, "Falta clave de idempotencia");
@@ -67,10 +68,10 @@ export async function guestAccount(token: string) {
   const session = await guestSession(db, token);
   if (!session.verifiedAt) return { id: session.attentionId, verified: false, status: session.attention.status, version: session.attention.version, tableName: session.attention.table.name, total: "0.00", paid: "0.00", orders: [] };
   const orders = await db.order.findMany({ where: { attentionId: session.attentionId }, include: orderInclude, orderBy: { number: "asc" } });
-  const billable = orders.filter(o => !["AWAITING_WAITER", "REJECTED", "CANCELLED"].includes(o.status));
+  // Misma cuenta que caja (accountBalance): el cliente ve el total que le van a cobrar.
+  const balance = accountBalance(orders, session.attention);
   return { id: session.attentionId, verified: true, status: session.attention.status, version: session.attention.version, tableName: session.attention.table.name,
-    total: decimal(billable.reduce((sum, o) => sum + cents(o.total.toFixed(2)), 0) - cents(session.attention.discount.toFixed(2)) + cents(session.attention.tip.add(session.attention.serviceCharge).toFixed(2))),
-    paid: decimal(orders.flatMap(o => o.payments).reduce((sum, p) => sum + cents(p.amount.toFixed(2)) - p.refunds.reduce((s, r) => s + cents(r.amount.toFixed(2)), 0), 0)),
+    total: decimal(balance.total), paid: decimal(balance.paid),
     orders: orders.map(o => ({ ...orderView(o), guestName: "", notes: "" })) };
 }
 

@@ -10,7 +10,6 @@ import { ActionMenu } from "@/components/action-menu";
 import { ReasonDialog } from "@/components/reason-dialog";
 import { KitchenBoard } from "@/modules/pedidos/kitchen-board";
 import { PendingEdit } from "@/modules/pedidos/pending-edit";
-import { AccountTools } from "@/modules/caja/account-tools";
 import { accountKey, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 import { Pagination, usePaged } from "@/components/pagination";
 import { UndoButton } from "@/modules/pedidos/undo-button";
@@ -116,52 +115,69 @@ export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: 
   // Se despliega solo lo que pide una acción del que mira (por confirmar, listo para recoger).
   const needsLook = (list: Order[]) => list.some(o => o.status === "AWAITING_WAITER" || o.items.some(i => i.status === "READY"));
 
-  function itemList(order: Order) {
+  /**
+   * Platos de una comanda. La acción de la comanda completa (Iniciar preparación, Confirmar entrega…) es la principal;
+   * la de cada plato queda a la vista solo si ese plato va en otra etapa que la comanda (p. ej. la bebida lista antes
+   * que la comida). Si no, va en su menú «⋮»: antes cada tarjeta repetía cuatro botones para lo mismo.
+   * En cocina las columnas ya separan los platos por etapa, así que sus acciones por plato siempre van en el menú.
+   */
+  function itemList(order: Order, kitchenCard = false) {
+    const kitchenRole = ["ADMIN", "KITCHEN"].includes(user.role);
+    const floorRole = ["ADMIN", "SUPERVISOR", "WAITER"].includes(user.role);
+    const step = (item: Order["items"][number], value: string, message: string) => () =>
+      void run(() => mutation(`items/${item.id}/transition`, { action: value, version: item.version }), message);
     return (
       <>
-        {order.items.map(item => (
-          <div className="order-item" key={item.id}>
-            <div className="order-item-line">
-              <strong>{item.name}</strong><span>× {item.quantity}</span>
+        {order.items.map(item => {
+          const own = [
+            kitchenRole && item.status === "PENDING" && { label: "Preparar plato", disabled: busy, onSelect: step(item, "prepare", `${item.name}: en preparación.`) },
+            kitchenRole && item.status === "PREPARING" && { label: "Plato listo", disabled: busy, onSelect: step(item, "ready", `${item.name}: listo para recoger.`) },
+            floorRole && item.status === "READY" && !item.acknowledgedAt && { label: "Voy a recoger el plato", disabled: busy, onSelect: step(item, "acknowledge", `Vas a recoger ${item.name}.`) },
+            floorRole && item.status === "READY" && { label: "Entregar plato", disabled: busy, onSelect: step(item, "deliver", `${item.name} entregado.`) }
+          ].filter(a => a !== false);
+          const apart = !kitchenCard && item.status !== order.status;
+          const canVoid = (["ADMIN", "SUPERVISOR"].includes(user.role) && ["PENDING", "PREPARING", "READY"].includes(item.status)) || (user.role === "WAITER" && item.status === "PENDING");
+          const menu = [...(apart ? [] : own), canVoid && { label: "Anular plato", danger: true, disabled: busy, onSelect: () => voidItem(item) }].filter(a => a !== false);
+          return (
+            <div className="order-item" key={item.id}>
+              <div className="order-item-line">
+                <strong>{item.name}</strong>
+                {/* El «⋮» del plato va en su misma línea: en una fila aparte ocupaba una franja vacía por plato. */}
+                <span className="order-item-qty">× {item.quantity}{menu.length > 0 && <ActionMenu label={`Más acciones de ${item.name}`} actions={menu} />}</span>
+              </div>
+              <span className="station-label">{item.station === "BAR" ? "Barra" : item.station === "KITCHEN" ? "Cocina" : item.station}</span>
+              <span className="badge">{statusLabels[item.status]}</span>
+              {item.notes && <p className="item-instruction">{item.notes}</p>}
+              {!!item.modifiers?.length && <p className="item-instruction">{item.modifiers.map(o => o.name).join(" · ")}</p>}
+              <div className="order-actions">
+                {kitchenRole && <UndoButton item={item} run={run} busy={busy} />}
+                {apart && own.map((a, i) => (
+                  <Button key={a.label} variant={i === own.length - 1 ? "default" : "outline"} disabled={busy} onClick={a.onSelect}>{a.label}</Button>
+                ))}
+              </div>
             </div>
-            <span className="station-label">{item.station === "BAR" ? "Barra" : item.station === "KITCHEN" ? "Cocina" : item.station}</span>
-            <span className="badge">{statusLabels[item.status]}</span>
-            {item.notes && <p className="item-instruction">{item.notes}</p>}
-            {!!item.modifiers?.length && <p className="item-instruction">{item.modifiers.map(o => o.name).join(" · ")}</p>}
-            <div className="order-actions">
-              {["ADMIN", "KITCHEN"].includes(user.role) && <UndoButton item={item} run={run} busy={busy} />}
-              {(["ADMIN", "KITCHEN"].includes(user.role) && ["PENDING", "PREPARING"].includes(item.status)) && (
-                <Button variant="outline" disabled={busy} onClick={() => void run(() => mutation(`items/${item.id}/transition`, { action: item.status === "PENDING" ? "prepare" : "ready", version: item.version }))}>
-                  {item.status === "PENDING" ? "Preparar plato" : "Plato listo"}
-                </Button>
-              )}
-              {(["ADMIN", "SUPERVISOR", "WAITER"].includes(user.role) && item.status === "READY") && (
-                <>
-                {!item.acknowledgedAt && <Button variant="outline" disabled={busy} onClick={() => void run(() => mutation(`items/${item.id}/transition`, { action: "acknowledge", version: item.version }))}>Voy a recoger el plato</Button>}
-                <Button disabled={busy} onClick={() => void run(() => mutation(`items/${item.id}/transition`, { action: "deliver", version: item.version }))}>Entregar plato</Button>
-                </>
-              )}
-              {((["ADMIN", "SUPERVISOR"].includes(user.role) && ["PENDING", "PREPARING", "READY"].includes(item.status)) || (user.role === "WAITER" && item.status === "PENDING")) && (
-                <ActionMenu label={`Más acciones de ${item.name}`} actions={[{ label: "Anular plato", danger: true, disabled: busy, onSelect: () => voidItem(item) }]} />
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
         {order.notes && <p className="order-notes">Observaciones: {order.notes}</p>}
       </>
     );
   }
 
-  function summaryLine(list: Order[], total: number, due: number) {
+  /** `due` es `null` mientras ninguna comanda esté confirmada: aún no hay cuenta que saldar. */
+  function summaryLine(list: Order[], total: number, due: number | null) {
     const count = plates(list);
     return (
       <p className="order-summary">
         <span>{count} {count === 1 ? "plato" : "platos"}</span>
         <span>Total <strong>{money(total)}</strong></span>
-        <span>Saldo <strong>{money(due)}</strong></span>
+        {due !== null && <span>Saldo <strong>{money(due)}</strong></span>}
       </p>
     );
   }
+
+  const batch = (order: Order, from: string, path: "preparar" | "listo", message: string) => run(() => mutation(`kds/items/lote/${path}`, {
+    items: order.items.filter(i => i.status === from).map(i => ({ id: i.id, version: i.version }))
+  }), message);
 
   /** Cocina: la comanda completa a la vista, porque es lo que se prepara. */
   function renderCommand(order: Order) {
@@ -182,14 +198,11 @@ export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: 
           )}
         </div>
         <small className="order-timestamp"><Clock size={13} aria-hidden /> {dateTime(order.createdAt)}</small>
-        {itemList(order)}
+        {itemList(order, true)}
         <div className="order-actions">
-          {order.items.some(i => i.status === "PENDING") && <Button disabled={busy} onClick={() => void run(async () => {
-            for (const item of order.items.filter(i => i.status === "PENDING")) await mutation(`items/${item.id}/transition`, { action: "prepare", version: item.version });
-          })}>Iniciar preparación</Button>}
-          {order.items.some(i => i.status === "PREPARING") && <Button disabled={busy} onClick={() => void run(async () => {
-            for (const item of order.items.filter(i => i.status === "PREPARING")) await mutation(`items/${item.id}/transition`, { action: "ready", version: item.version });
-          })}>Marcar platos listos</Button>}
+          {/* Los platos visibles de la tarjeta (su estación y etapa) en una sola operación: todo o nada, un solo aviso. */}
+          {order.items.some(i => i.status === "PENDING") && <Button disabled={busy} onClick={() => void batch(order, "PENDING", "preparar", `Pedido #${order.accountNumber}: en preparación.`)}>Iniciar preparación</Button>}
+          {order.items.some(i => i.status === "PREPARING") && <Button disabled={busy} onClick={() => void batch(order, "PREPARING", "listo", `Pedido #${order.accountNumber}: listo para recoger.`)}>Marcar platos listos</Button>}
           <Button asChild variant="outline">
             <Link href={`/panel/ticket/${order.id}?tipo=comanda`}>
               <Printer size={16} aria-hidden /> Imprimir comanda
@@ -226,8 +239,7 @@ export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: 
         <small className="order-timestamp">
           <Clock size={13} aria-hidden /> {dateTime(first.createdAt)} {first.guestName && `· ${first.guestName}`}
         </small>
-        {summaryLine(group, total, due)}
-        <AccountTools group={group} user={user} run={run} busy={busy} />
+        {summaryLine(group, total, account.billable.length ? due : null)}
 
         {multi && (
           <ul className="order-rounds">
@@ -263,10 +275,11 @@ export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: 
 
         <div className="order-actions order-card-footer">
           {!multi && actions(first)}
-          {user.role !== "CUSTOMER" ? (
+          {/* La precuenta solo existe con platos confirmados; antes se imprimía una hoja en S/ 0.00. */}
+          {user.role !== "CUSTOMER" ? account.billable.length > 0 && (
             <Button asChild variant="outline">
               <Link href={`/panel/ticket/${first.id}?tipo=precuenta`}>
-                <Printer size={16} aria-hidden /> {multi ? "Imprimir precuenta" : "Imprimir"}
+                <Printer size={16} aria-hidden /> Imprimir precuenta
               </Link>
             </Button>
           ) : (
