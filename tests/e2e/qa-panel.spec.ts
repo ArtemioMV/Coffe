@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const sections = {
-  admin: ["Pedidos", "Caja", "Mesas y QR", "Carta", "Inventario", "Gestión del restaurante", "Te escuchamos", "Redes sociales", "Usuarios", "Reportes", "Mi perfil"],
+  admin: ["Pedidos", "Caja", "Mesas y QR", "Carta", "Inventario", "Gestión del restaurante", "Te escuchamos", "Portada y redes", "Usuarios", "Reportes", "Mi perfil"],
   supervisor: ["Pedidos", "Caja", "Mesas y QR", "Inventario", "Reportes", "Gestión del restaurante", "Mi perfil"],
   mozo: ["Pedidos", "Mesas y QR", "Mi perfil"],
   cocina: ["Pedidos", "Inventario", "Mi perfil"],

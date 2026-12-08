@@ -15,7 +15,8 @@ import { undoItem } from "@/modules/pedidos/undo";
 import { refundPayment } from "@/modules/caja/refunds";
 import { documentSeries, financeData } from "@/modules/caja/finance-data";
 import { physicalCount } from "@/modules/inventario/count";
-import { withRequest } from "@/lib/request-context";
+import { setRequestArea, withRequest } from "@/lib/request-context";
+import { apiArea } from "@/modules/identidad/permissions";
 import { diagnostics, retryOutbox } from "@/modules/operacion/diagnostics";
 import { redeemPoints } from "@/modules/caja/loyalty";
 import { lookupDocument } from "@/modules/caja/document-lookup";
@@ -27,6 +28,7 @@ async function route(request: Request, context: { params: Promise<{ path: string
   try {
     const parts = (await context.params).path, path = parts.join("/"), method = request.method;
     if (method !== "GET") checkOrigin(request);
+    setRequestArea(apiArea("operations", parts));
     const actor = await requireUser();
     if (path === "loyalty" && method === "GET") { assert(actor.role === "CUSTOMER", 403, "Solo clientes"); const config = (await settings()).data; return json({ points: actor.points, redemptionPoints: config.redemptionPoints, redemptionCents: config.redemptionCents }); }
     if (path === "categories/order" && method === "PUT") return json(await reorderCategories(await body(request), actor));

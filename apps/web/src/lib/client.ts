@@ -1,4 +1,6 @@
-export type User = { id: string; name: string; email: string; role: "ADMIN" | "SUPERVISOR" | "WAITER" | "KITCHEN" | "CASHIER" | "CUSTOMER"; points: number };
+import type { PanelArea } from "@restaurant/contracts";
+/** `areas`: secciones del panel que puede abrir (permisos por rol); sin ellas se usan las del rol. */
+export type User = { id: string; name: string; email: string; role: "ADMIN" | "SUPERVISOR" | "WAITER" | "KITCHEN" | "CASHIER" | "CUSTOMER"; points: number; areas?: PanelArea[] };
 export type Product = { id: string; name: string; description: string; price: string; available: boolean; active?: boolean; categoryId?: string; station: string; stationName?: string; imageUrl?: string; allergens?: string[]; tags?: string[]; estimatedMinutes?: number | null; groups?: { id: string; name: string; minimum: number; maximum: number; options: { id: string; name: string; priceExtra: string }[] }[]; recipe?: { ingredientId: string; quantity: string }[] };
 export type Category = { id: string; name: string; products: Product[] };
 /** Una comanda. accountId/accountNumber: el pedido de la mesa al que pertenece; round: 1 la primera, 2… las que se sumaron. */

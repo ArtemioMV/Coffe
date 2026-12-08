@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { cents, decimal } from "@restaurant/contracts";
+import { cents, decimal, PAYMENT_METHODS } from "@restaurant/contracts";
 import { db, Prisma } from "@restaurant/database";
 import { serial } from "@/lib/transaction";
 import { type Actor, requireRole, CASH_DESK } from "@/lib/actor";
@@ -56,7 +56,7 @@ export async function ticketData(id: string, actor: Actor) {
 export async function payOrder(orderId: string, input: unknown, key: string | null, actor: Actor) {
   requireRole(actor, CASH_DESK, "Solo caja o administración puede registrar pagos");
   assert(key && /^[a-zA-Z0-9_-]{20,100}$/.test(key), 400, "Falta clave de idempotencia");
-  const data = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), expectedDue: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(), method: z.enum(["EFECTIVO", "TARJETA", "YAPE", "PLIN", "TRANSFERENCIA"]), reference: z.string().trim().max(100).default(""), itemIds: z.array(z.cuid()).max(200).optional() }).parse(input);
+  const data = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), expectedDue: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(), method: z.enum(PAYMENT_METHODS), reference: z.string().trim().max(100).default(""), itemIds: z.array(z.cuid()).max(200).optional() }).parse(input);
   assert(cents(data.amount) > 0, 422, "El importe debe ser positivo");
   assert(data.method === "EFECTIVO" || data.reference.length >= 3, 422, "Indica referencia del cobro conciliado");
   return serial(async tx => {

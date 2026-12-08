@@ -1,21 +1,19 @@
-// La experiencia de la casa: solo texto y color, sin iconos de relleno.
-const experiences = [
-  { accent: "carmine", title: "Cocina a leña y carbón", text: "Los sabores de la cocina cajamarquina de siempre, como se hacen en casa." },
-  { accent: "green", title: "Sabores del valle", text: "El quesillo, las papas y las hierbas que no faltan en nuestra mesa." },
-  { accent: "gold", title: "Ambiente campestre", text: "Una pausa para compartir en familia y con amigos, sin apuro." },
-  { accent: "teal", title: "Atención con cariño", text: "La calidez de una mesa servida en casa." }
-] as const;
+import type { HomeContent } from "@restaurant/contracts";
 
-export function Experiences() {
+type ExperiencesProps = Pick<HomeContent, "experiencesTitle" | "experiencesIntro" | "experiences">;
+
+/** La experiencia de la casa: solo texto, sin iconos de relleno. El contenido se edita en Gestión → Portada. */
+export function Experiences({ experiencesTitle, experiencesIntro, experiences }: ExperiencesProps) {
+  if (!experiences.length) return null;
   return (
     <section className="posada-section experience-content" aria-labelledby="experiences-title">
       <div className="section-header">
-        <h2 id="experiences-title">La experiencia de La Posada</h2>
-        <p>Lo que no cabe en la carta.</p>
+        <h2 id="experiences-title">{experiencesTitle}</h2>
+        {experiencesIntro && <p>{experiencesIntro}</p>}
       </div>
       <div className="experiences-grid">
-        {experiences.map(({ accent, title, text }) => (
-          <article className={`experience-card exp-${accent}`} key={title}>
+        {experiences.map(({ title, text }, i) => (
+          <article className="experience-card" key={i}>
             <h3>{title}</h3>
             <p>{text}</p>
           </article>

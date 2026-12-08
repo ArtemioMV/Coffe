@@ -7,6 +7,7 @@ import { assert } from "@/lib/http";
 import { secret, origin } from "@/lib/env";
 import { requestContext } from "@/lib/request-context";
 import { serial } from "@/lib/transaction";
+import { areaRemoved } from "./permissions";
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export const safeUser = (user: { id: string; name: string; email: string; role: Role; points: number }) => ({ id: user.id, name: user.name, email: user.email, role: user.role, points: user.points });
@@ -21,6 +22,8 @@ export async function requireUser(roles?: Role[]) {
   assert(user, 401, "Inicia sesión para continuar");
   const context = requestContext.getStore(); if (context) context.actorId = user.id;
   assert(!roles || roles.includes(user.role) || (user.role === "SUPERVISOR" && roles.includes("WAITER")), 403, "No tienes permiso para esta operación");
+  // Permisos por rol (Usuarios → Permisos): una sección quitada se bloquea aquí, en todas sus rutas.
+  if (context?.area) assert(!await areaRemoved(user.role, context.area), 403, "Administración quitó esta sección a tu rol");
   return user;
 }
 export type IssuedSession = { token: string; maxAge: number };

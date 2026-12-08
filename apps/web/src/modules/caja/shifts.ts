@@ -1,13 +1,12 @@
 import { z } from "zod";
 import { db, type Prisma } from "@restaurant/database";
-import { cents, decimal } from "@restaurant/contracts";
+import { cents, decimal, PAYMENT_METHODS as methods } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
 import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 
 const amount = z.string().regex(/^\d{1,6}(\.\d{1,2})?$/);
-export const methods = ["EFECTIVO", "TARJETA", "YAPE", "PLIN", "TRANSFERENCIA"] as const;
 const netAmount = z.string().regex(/^-?\d{1,10}(\.\d{1,2})?$/);
 const signedCents = (value: string) => value.startsWith("-") ? -cents(value.slice(1)) : cents(value);
 const countedInput = z.object({ EFECTIVO: amount.default("0.00"), TARJETA: netAmount.default("0.00"), YAPE: netAmount.default("0.00"), PLIN: netAmount.default("0.00"), TRANSFERENCIA: netAmount.default("0.00") });

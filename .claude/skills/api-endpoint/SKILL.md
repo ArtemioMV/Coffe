@@ -19,7 +19,9 @@ El handler **solo** autentica, valida y delega; la lógica de negocio va en `app
 | `json(data, status)` | `@/lib/http` | Respuesta con `Cache-Control: no-store` |
 | `failure(error)` | `@/lib/http` | Traduce `HttpError`, `ZodError` (422) y Prisma `P2002/P2025/P2034` |
 | `checkOrigin` | `@/lib/http` | Ya se aplica a todo método distinto de GET/HEAD (CSRF por origen) |
-| `requireUser(roles?)` | `@/modules/identidad/service` | 401 sin sesión, 403 sin rol |
+| `requireUser(roles?)` | `@/modules/identidad/service` | 401 sin sesión, 403 sin rol, 403 si administración quitó la sección de la ruta a ese rol |
+| `requireRole(actor, roles)` / `CASH_DESK` | `@/lib/actor` | Permiso por rol dentro de los servicios; no repetir `assert([...].includes(actor.role))` |
+| `apiArea(scope, parts)` | `@/modules/identidad/permissions` | Sección del panel de cada ruta. **Una ruta nueva exclusiva de Caja, Inventario, Reportes o Gestión se agrega aquí**; si no, quitar esa sección a un rol no la bloquearía |
 | `currentUser()` | idem | Usuario opcional (visitante permitido) |
 | `rateLimit(request, grupo, max)` | `@/lib/rate-limit` | Redis con respaldo en memoria; ventana de 60 s |
 | `serial(fn)` | `@/lib/transaction` | Transacción `Serializable` con 2 reintentos ante `P2034` |

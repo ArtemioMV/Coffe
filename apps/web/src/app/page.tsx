@@ -6,7 +6,8 @@ import { MenuShowcase } from "@/modules/inicio/menu-showcase";
 import { Reviews } from "@/modules/inicio/reviews";
 import { restaurantDirectionsUrl, restaurantLocality, restaurantMapEmbedUrl, restaurantMapsUrl, restaurantWazeUrl } from "@/modules/inicio/location";
 import { SocialSection } from "@/modules/social/social-section";
-import { slides } from "@/modules/inicio/slides";
+import { homeContent } from "@/modules/inicio/home-content";
+import { methodLabel } from "@/modules/caja/labels";
 import { brandLogo, brandName } from "@/lib/brand";
 import { origin } from "@/lib/env";
 import { publicMetadata } from "@/lib/seo";
@@ -33,15 +34,17 @@ async function RestaurantLocation() {
   </div>;
 }
 
-export default function Home() {
+export default async function Home() {
+  // Se lee antes de pintar (sin Suspense): el carrusel ocupa la parte de arriba y llegar después la movería.
+  const home = await homeContent();
   return (
     <>
-      <Carousel slides={slides} />
+      <Carousel slides={home.slides} phrases={home.phrases} />
 
       {/* Sin Suspense: si llegaba por streaming, empujaba ~430 px todo lo de abajo (salto de diseño visible). */}
       <MenuShowcase />
 
-      <Experiences />
+      <Experiences experiencesTitle={home.experiencesTitle} experiencesIntro={home.experiencesIntro} experiences={home.experiences} />
 
       <section id="como-pedir" className="posada-section steps-section">
         <div className="section-header">
@@ -78,7 +81,19 @@ export default function Home() {
         <div className="map-layout">
           <div className="map-info">
             <Suspense fallback={<p>{restaurantLocality}</p>}><RestaurantLocation /></Suspense>
-            <p className="map-note">Te esperamos para compartir nuestra cocina tradicional en un ambiente campestre.</p>
+            {home.hours.length > 0 && (
+              <div className="map-facts">
+                <h3>Horario de atención</h3>
+                <ul>{home.hours.map((line, i) => <li key={i}>{line}</li>)}</ul>
+              </div>
+            )}
+            {home.paymentMethods.length > 0 && (
+              <div className="map-facts">
+                <h3>Medios de pago</h3>
+                <p>{home.paymentMethods.map(methodLabel).join(" · ")}</p>
+              </div>
+            )}
+            {home.mapNote && <p className="map-note">{home.mapNote}</p>}
             <div className="map-directions">
               <a className="site-text-link" href={restaurantDirectionsUrl}>Cómo llegar con Google Maps</a>
               <a className="site-text-link" href={restaurantWazeUrl}>Cómo llegar con Waze</a>

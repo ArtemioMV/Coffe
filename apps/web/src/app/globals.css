@@ -63,6 +63,11 @@ label:has(> input[type="checkbox"]:disabled), label:has(> input[type="radio"]:di
 .choice-group .choice:has(input:checked) { border-color: var(--carmine); background: var(--carmine-soft); color: var(--carmine); font-weight: 600; }
 .choice-group .choice input { position: absolute; opacity: 0; pointer-events: none; }
 .choice-group .choice:has(input:focus-visible) { outline: 2px solid var(--carmine); outline-offset: 2px; }
+/* Permisos por rol (Usuarios): una columna por rol con sus secciones. */
+.permissions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .8rem; margin: 0 0 .85rem; }
+.permissions-role { display: grid; gap: .35rem; align-content: start; margin: 0; padding: .6rem .8rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.permissions-role legend { padding: 0 .3rem; font-size: .8125rem; font-weight: 600; color: var(--ink-secondary); }
+.permissions-role small { color: var(--muted); }
 /* Cuadrícula de campos: columnas automáticas; los campos se alinean abajo aunque una etiqueta ocupe dos líneas. */
 .form-grid.form-grid-inline { grid-template-columns: minmax(0, 18rem) auto; justify-content: start; align-items: end; }
 .form-grid > .button, .form-grid-inline > .button { margin-bottom: .85rem; }

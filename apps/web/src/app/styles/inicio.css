@@ -563,6 +563,9 @@
 .map-info strong { display: block; font: 400 1.1rem Georgia, serif; color: var(--brand-ink); margin-bottom: .2rem; }
 .map-info p { margin: 0; font-size: .875rem; color: var(--ink-secondary); line-height: 1.5; }
 .map-note { color: var(--muted); font-size: .84rem; }
+/* Horario y medios de pago: solo si administración los llenó en Gestión → Portada. */
+.map-facts h3 { margin: 0 0 .2rem; font-size: .9rem; color: var(--ink); }
+.map-facts ul { margin: 0; padding: 0; list-style: none; font-size: .875rem; color: var(--ink-secondary); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .map-directions { display: flex; flex-wrap: wrap; gap: .6rem; padding-top: .5rem; border-top: 1px solid var(--line); }
 
 .map-frame-wrap {

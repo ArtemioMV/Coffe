@@ -2,31 +2,28 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { Slide } from "./slides";
+import type { HomeSlide } from "./home-content";
 
 const INTERVAL_MS = 6500;
 const PHRASE_MS = 3400;
 
+type Note = Extract<HomeSlide["visual"], { kind: "note" }>;
+
 /** Papel escrito (comanda o nota) en vez de un icono dentro de un círculo. */
-function SlideNote({ note }: { note: NonNullable<Slide["note"]> }) {
+function SlideNote({ note }: { note: Note }) {
   return (
-    <figure className={`carousel-note note-${note.kind}`} aria-hidden="true">
+    <figure className={`carousel-note note-${note.style}`} aria-hidden="true">
       <figcaption>{note.title}</figcaption>
       <ul>
-        {note.lines.map(line => <li key={line}>{line}</li>)}
+        {note.lines.map((line, i) => <li key={i}>{line}</li>)}
       </ul>
       {note.sign && <p className="note-sign">{note.sign}</p>}
     </figure>
   );
 }
 
-const livePhrases = [
-  "Cocina tradicional preparada al momento",
-  "Sabores de Cajamarca para compartir en familia",
-  "Pide fácil desde tu mesa con código QR",
-];
-
-export function Carousel({ slides }: { slides: Slide[] }) {
+/** Diapositivas y frases vienen de la portada editable (Gestión → Portada). */
+export function Carousel({ slides, phrases }: { slides: HomeSlide[]; phrases: string[] }) {
   const [index, setIndex] = useState(0);
   const [phraseIdx, setPhraseIdx] = useState(0);
   const [hovered, setHovered] = useState(false);
@@ -39,10 +36,10 @@ export function Carousel({ slides }: { slides: Slide[] }) {
   }, [index, hovered, count]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => setPhraseIdx(p => (p + 1) % livePhrases.length), PHRASE_MS);
+    if (phrases.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setPhraseIdx(p => (p + 1) % phrases.length), PHRASE_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [phrases.length]);
 
   return (
     <section
@@ -62,7 +59,8 @@ export function Carousel({ slides }: { slides: Slide[] }) {
       <div className="carousel-track" style={{ transform: `translateX(-${index * 100}%)` }}>
         {slides.map((slide, i) => {
           const Heading = i === 0 ? "h1" : "h2";
-          const isPhoto = Boolean(slide.image && !slide.image.src.startsWith("/brand/"));
+          const { visual } = slide;
+          const isPhoto = visual.kind === "image" && visual.photo;
           const active = i === index;
           return (
             <article
@@ -73,15 +71,10 @@ export function Carousel({ slides }: { slides: Slide[] }) {
               aria-hidden={!active}
               inert={!active}
             >
-              {isPhoto && slide.image && (
+              {visual.kind === "image" && visual.photo && (
+                // Foto de un plato de la carta: puede venir de la base o de una dirección HTTPS, como en la carta.
                 <div className="carousel-bg-media" aria-hidden="true">
-                  <Image
-                    src={slide.image.src}
-                    alt=""
-                    fill
-                    sizes="100vw"
-                    priority={i === 0}
-                  />
+                  <img src={visual.src} alt="" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} />
                 </div>
               )}
 
@@ -89,10 +82,10 @@ export function Carousel({ slides }: { slides: Slide[] }) {
                 <span className="carousel-eyebrow">{slide.eyebrow}</span>
                 <Heading className="carousel-title">{slide.title}</Heading>
                 <p className="carousel-lead">{slide.text}</p>
-                {i === 0 && (
+                {i === 0 && phrases.length > 0 && (
                   // Todas las frases ocupan la misma celda: la altura la fija la más larga y el cambio no mueve nada.
                   <div className="carousel-phrase-slot" aria-live="off">
-                    {livePhrases.map((phrase, p) => (
+                    {phrases.map((phrase, p) => (
                       <span key={p === phraseIdx ? `on-${phraseIdx}` : p} className={`carousel-rotating-phrase${p === phraseIdx ? " is-current" : ""}`} aria-hidden={p !== phraseIdx}>
                         {phrase}
                       </span>
@@ -107,11 +100,11 @@ export function Carousel({ slides }: { slides: Slide[] }) {
                 </div>
               </div>
 
-              {!isPhoto && slide.image && (
+              {visual.kind === "image" && !visual.photo && (
                 <div className="carousel-art has-image is-emblem">
                   <Image
-                    src={slide.image.src}
-                    alt={slide.image.alt}
+                    src={visual.src}
+                    alt={visual.alt}
                     width={720}
                     height={720}
                     sizes="(max-width: 760px) 52vw, 350px"
@@ -119,7 +112,7 @@ export function Carousel({ slides }: { slides: Slide[] }) {
                   />
                 </div>
               )}
-              {!isPhoto && !slide.image && slide.note && <SlideNote note={slide.note} />}
+              {visual.kind === "note" && <SlideNote note={visual} />}
             </article>
           );
         })}

@@ -97,6 +97,23 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-08 (cierre) · Claude Code: permisos por rol y portada editable (pendientes 3 y 4 del 2026-12-05)
+
+- **Permisos por rol** (Panel → Usuarios → «Permisos por rol»).
+  - Solo se puede **quitar**: lo máximo de cada rol sigue fijado en `ROLE_AREAS` (`packages/contracts/src/permissions.ts`), así ninguna pantalla recibe un rol que su servicio no espera.
+  - Se puede quitar: Supervisión → Caja, Inventario, Reportes, Gestión; Cocina → Inventario; Caja → Reportes (`ADJUSTABLE_AREAS`). No se quitan Pedidos, Mesas ni Mi perfil (los usan otras pantallas), ni nada a ADMIN (no quedarse sin acceso).
+  - El bloqueo es del servidor: cada ruta marca su sección con `apiArea()` (`modules/identidad/permissions.ts`) y `requireUser` responde 403 si el rol la tiene quitada. **Una ruta nueva exclusiva de Caja, Inventario, Reportes o Gestión debe agregarse a `apiArea`.**
+  - El menú sale de `user.areas` (lo mandan `/panel`, `auth/me`, login y PIN). Tabla `RolePermissions` (fila única, versión, auditoría `permissions.save`), caché Redis 5 min que se borra al guardar.
+- **Portada editable** (Panel → «Portada y redes», antes «Redes sociales»).
+  - Diapositivas (agregar, editar, subir, bajar, quitar con confirmación), frases que rotan, experiencias, nota de «Ubícanos», horario y medios de pago.
+  - Tabla `HomeContent` (fila única, versión, auditoría `home.save`). Sin fila, la portada sale igual que antes (`defaultHomeContent` en `modules/inicio/home-content.ts`); se borró `slides.ts`.
+  - Horario y medios de pago vacíos por omisión: solo se muestran si administración los escribe (regla «no inventar datos»).
+  - Enlaces solo a páginas del sitio (`/carta`, `/#ubicanos`…). La foto de una diapositiva es la de un plato de la carta; si el plato se retira, vuelve al emblema. Si la base no responde, la portada sale con el contenido por omisión.
+- Migración aditiva `202612080001_home_content_permissions` (dos tablas nuevas; no toca datos). En el servidor: `npm run stack:up` la aplica con el servicio `migrate`.
+- **Error encontrado y corregido:** el editor de permisos se recargaba con el `refresh` del panel (lo disparan los avisos en vivo) y borraba lo marcado sin guardar. Ahora carga una vez; regla añadida a la skill `diseno-campestre`.
+- **Limpieza:** métodos de pago en un solo lugar (`PAYMENT_METHODS` en contracts; antes en tres archivos), nombres de secciones en `lib/roles.ts` (`areaNames`), Configuración usa `roleNames` en vez de dos copias.
+- **Pruebas:** `tests/unit/permisos-portada.test.ts`, `tests/integration/permisos-portada.test.ts` (llama a las rutas reales con sesión), `tests/e2e/portada-permisos.spec.ts`; `qa-panel` y `social` usan «Portada y redes».
+
 ### 2026-12-08 (noche) · Claude Code: consulta de DNI/RUC, sonido de avisos y limpieza de código repetido
 
 - **Consulta de DNI y RUC (Decolecta) para boletas y facturas.**
@@ -260,8 +277,8 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - **Pendiente (quien lo tome, que lo anote aquí):**
   1. **SUNAT, reintentos tras un timeout.** SUNAT puede haber registrado el comprobante aunque no llegó respuesta; al reenviarlo contesta «ya registrado» (1033) y queda `REJECTED`. Consultar el CDR (`getStatusCdr`) antes de reenviar o tratar 1033 como emitido. Faltan también nota de crédito (`07`) y comunicación de baja.
   2. ~~**Carta del panel.**~~ Hecho: se refresca con el canal `catalog=1` (ver la entrada de la auditoría).
-  3. **Permisos administrables por rol** desde el panel: hoy son fijos en `panel.tsx` y en las rutas.
-  4. **Contenidos de portada administrables** (diapositivas, textos, horarios, métodos de pago) desde Configuración, sin tocar código.
+  3. ~~**Permisos administrables por rol**~~ Hecho el 2026-12-08 (ver «cierre»).
+  4. ~~**Contenidos de portada administrables**~~ Hecho el 2026-12-08 en «Portada y redes».
   5. **Docker.** Reconstruir y probar la pila con `npm run stack:up` cuando Docker Desktop esté encendido. No se pudo hacer hoy.
 
 ### 2026-12-05 · Gemini: correcciones integrales de auditoría en 4 áreas + índices aditivos

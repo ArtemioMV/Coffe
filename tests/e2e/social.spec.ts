@@ -37,7 +37,7 @@ test("Administración publica los enlaces sociales y la portada muestra los camb
   await page.getByLabel("Correo", { exact: true }).fill("admin@restaurante.test");
   await page.getByLabel("Contraseña", { exact: true }).fill(process.env.SEED_PASSWORD!);
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-  await page.getByRole("button", { name: "Redes sociales", exact: true }).click();
+  await page.getByRole("button", { name: "Portada y redes", exact: true }).click();
   const instagram = page.getByLabel("Perfil de Instagram");
   await expect(instagram).toHaveValue("https://www.instagram.com/posadacajamarquina/");
   const { settings } = await (await page.request.get("/api/v1/admin/social")).json();

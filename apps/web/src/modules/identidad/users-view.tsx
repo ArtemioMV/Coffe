@@ -33,7 +33,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
     <section className="surface table-scroll" aria-labelledby="usuarios-titulo" aria-busy={!loaded}>
       {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="table-head">
-        <h2 id="usuarios-titulo">Usuarios y permisos</h2>
+        <h2 id="usuarios-titulo">Usuarios</h2>
         <label className="search-field table-search">
           <Search aria-hidden />
           <span className="sr-only">Buscar por nombre o correo</span>
@@ -42,7 +42,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
       </div>
       <p className="small-note">Para dar de alta a alguien del personal usa Gestión del restaurante → Configuración y personal. Aquí cambias su función o lo desactivas.</p>
       <table>
-        <caption className="sr-only">Usuarios y permisos</caption>
+        <caption className="sr-only">Usuarios del sistema</caption>
         <thead><tr><th>Persona</th><th>Rol</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {paged.pageItems.map(u => (

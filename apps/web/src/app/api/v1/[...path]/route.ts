@@ -25,7 +25,9 @@ import { editPendingOrder } from "@/modules/pedidos/edit";
 import { moveAttention } from "@/modules/mesas/transfers";
 import { loginPin } from "@/modules/identidad/staff";
 import { configuredBusiness, publicContact, settings } from "@/modules/configuracion/service";
-import { withRequest } from "@/lib/request-context";
+import { setRequestArea, withRequest } from "@/lib/request-context";
+import { apiArea, roleRestrictions, saveRoleRestrictions, withAreas } from "@/modules/identidad/permissions";
+import { homeAdminData, saveHomeContent } from "@/modules/inicio/home-content";
 import { readiness } from "@/lib/readiness";
 import { moveStock } from "@/modules/inventario/operations";
 import { architectureApi } from "@/modules/operacion/architecture-api";
@@ -42,6 +44,7 @@ async function route(request: Request, context: Context) {
     let path = parts.join("/");
     const method = request.method;
     if (!["GET", "HEAD"].includes(method)) checkOrigin(request);
+    setRequestArea(apiArea("api", parts));
     const adapted = await architectureApi(request, parts);
     if (adapted) return adapted;
     const aliases: Record<string, string> = { "public/carta": "menu", "public/pedidos": "orders", "public/cuenta": "public/account", "public/cuenta/solicitar": "public/account/request", "public/llamar-mozo": "public/call-waiter", "mozo/mesas": "tables", "mozo/pedidos": "orders", "mozo/pedidos/pendientes": "orders" };
@@ -122,17 +125,21 @@ async function route(request: Request, context: Context) {
       if (!parsed.success) return json({ error: parsed.error.issues[0].message }, 422);
       return json({ settings: await updateSocial(parsed.data, actor.id) });
     }
+    if (path === "admin/permissions" && method === "GET") { await requireUser(["ADMIN"]); return json(await roleRestrictions()); }
+    if (path === "admin/permissions" && method === "PUT") return json(await saveRoleRestrictions(await body(request), await requireUser(["ADMIN"])));
+    if (path === "admin/home" && method === "GET") { await requireUser(["ADMIN"]); return json(await homeAdminData()); }
+    if (path === "admin/home" && method === "PUT") return json(await saveHomeContent(await body(request), await requireUser(["ADMIN"])));
 
-    if (path === "auth/me" && method === "GET") return json({ user: await currentUser() });
+    if (path === "auth/me" && method === "GET") return json({ user: await withAreas(await currentUser()) });
     if (path === "auth/me" && method === "PATCH") {
       await rateLimit(request, "profile", 10);
       const actor = await requireUser();
-      return json({ user: await updateProfile(actor.id, await body(request)) });
+      return json({ user: await withAreas(await updateProfile(actor.id, await body(request))) });
     }
-    if (path === "auth/pin" && method === "POST") { await rateLimit(request, "auth", 10); return json({ user: await loginPin(await body(request)) }); }
+    if (path === "auth/pin" && method === "POST") { await rateLimit(request, "auth", 10); return json({ user: await withAreas(await loginPin(await body(request))) }); }
     if (["auth/login", "auth/register"].includes(path) && method === "POST") {
       await rateLimit(request, "auth", 10);
-      return json({ user: await (path.endsWith("login") ? login : register)(await body(request)) });
+      return json({ user: await withAreas(await (path.endsWith("login") ? login : register)(await body(request))) });
     }
     if (path === "auth/logout" && method === "POST") { await logout(); return json({ ok: true }); }
     if (["auth/forgot", "auth/reset"].includes(path) && method === "POST") {

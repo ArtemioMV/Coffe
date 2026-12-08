@@ -10,35 +10,26 @@ import { brandAssets } from "@/lib/brand";
 import { PanelNotices } from "@/modules/notificaciones/panel-notices";
 import { TablesView } from "@/modules/mesas/tables-view";
 import { AdminSocial } from "@/modules/social/admin-social";
+import { AdminHome } from "@/modules/inicio/admin-home";
 import { OperationsPanel } from "@/modules/operacion/panel";
 import { AdvancedReports } from "@/modules/reportes/panel";
 import { PointsPanel } from "@/modules/caja/points-panel";
 import { CashDesk } from "@/modules/caja/cash-desk";
-import { roleNames } from "@/lib/roles";
+import { areaNames, roleNames } from "@/lib/roles";
+import { ROLE_AREAS } from "@restaurant/contracts";
 import { Access } from "@/modules/identidad/access";
 import { OrdersView } from "@/modules/pedidos/orders-view";
 import { CatalogView } from "@/modules/catalogo/catalog-admin";
 import { InventoryView } from "@/modules/inventario/inventory-view";
 import { FeedbackView } from "@/modules/reclamaciones/feedback-view";
 import { UsersView } from "@/modules/identidad/users-view";
+import { RolePermissions } from "@/modules/identidad/role-permissions";
 import { ReportsView } from "@/modules/reportes/overview";
 import { ProfileView } from "@/modules/identidad/profile-view";
 import { SkeletonCards } from "@/components/skeleton";
 import { dismissAllToasts, toast, Toaster } from "@/components/toast";
 
-const tabLabels: Record<string, string> = {
-  cash: "Caja",
-  orders: "Pedidos",
-  tables: "Mesas y QR",
-  catalog: "Carta",
-  inventory: "Inventario",
-  feedback: "Te escuchamos",
-  social: "Redes sociales",
-  users: "Usuarios",
-  reports: "Reportes",
-  operations: "Gestión del restaurante",
-  profile: "Mi perfil"
-};
+const tabLabels: Record<string, string> = areaNames;
 
 const icons = {
   cash: Wallet,
@@ -268,17 +259,8 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
 
   if (!user) return <Access onUser={enter} initialError={error} />;
 
-  const tabs =
-    user.role === "ADMIN"
-      ? ["orders", "cash", "tables", "catalog", "inventory", "operations", "feedback", "social", "users", "reports", "profile"]
-      : user.role === "SUPERVISOR" ? ["orders", "cash", "tables", "inventory", "reports", "operations", "profile"]
-      : user.role === "WAITER"
-      ? ["orders", "tables", "profile"]
-      : user.role === "KITCHEN"
-      ? ["orders", "inventory", "profile"]
-      : user.role === "CASHIER"
-      ? ["cash", "orders", "tables", "reports", "profile"]
-      : ["orders", "profile"];
+  // Secciones del rol con los permisos que fijó administración (el servidor las manda con el usuario y también las exige).
+  const tabs: readonly string[] = user.areas ?? ROLE_AREAS[user.role];
 
   // Una vista de la URL que no corresponde al rol cae en la primera disponible.
   const activeTab = tabs.includes(tab) ? tab : tabs[0];
@@ -445,8 +427,8 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
         {activeTab === "catalog" && <CatalogView run={run} refresh={refresh} busy={busy} />}
         {activeTab === "inventory" && <InventoryView run={run} refresh={refresh} busy={busy} user={user} />}
         {activeTab === "feedback" && <FeedbackView run={run} refresh={dataRevision} busy={busy} />}
-        {activeTab === "social" && user.role === "ADMIN" && <AdminSocial run={run} busy={busy} onError={fail} />}
-        {activeTab === "users" && <UsersView run={run} refresh={refresh} busy={busy} user={user} />}
+        {activeTab === "social" && user.role === "ADMIN" && <><AdminHome run={run} busy={busy} /><AdminSocial run={run} busy={busy} onError={fail} /></>}
+        {activeTab === "users" && <><UsersView run={run} refresh={refresh} busy={busy} user={user} /><RolePermissions run={run} busy={busy} /></>}
         {activeTab === "reports" && <><ReportsView refresh={refresh} /><AdvancedReports refresh={refresh} /></>}
         {activeTab === "operations" && <OperationsPanel user={user} reload={refresh} />}
         {activeTab === "profile" && (

@@ -602,6 +602,21 @@ model SiteSocial {
   version       Int     @default(0)
 }
 
+/// Contenido editable de la portada (diapositivas, experiencias, horario, medios de pago). Una sola fila (id 1).
+/// Sin fila, la web usa el contenido por omisión de `modules/inicio/home-content.ts`.
+model HomeContent {
+  id      Int  @id @default(1)
+  version Int  @default(0)
+  data    Json @default("{}")
+}
+
+/// Secciones del panel quitadas a cada rol (ver `roleRestrictionsInput` en contracts). Una sola fila (id 1).
+model RolePermissions {
+  id      Int  @id @default(1)
+  version Int  @default(0)
+  data    Json @default("{}")
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   actorId   String

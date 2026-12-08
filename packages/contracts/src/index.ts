@@ -2,6 +2,9 @@ import { z } from "zod";
 export { settingsInput, type RestaurantSettings } from "./settings";
 export { claimDeadline, holidayList, CLAIM_BUSINESS_DAYS } from "./claims";
 export { BOLETA_ID_THRESHOLD_CENTS, customerProblem, validDni, validRuc } from "./fiscal";
+export { PAYMENT_METHODS, type PaymentMethod } from "./payments";
+export { ADJUSTABLE_AREAS, PANEL_AREAS, ROLE_AREAS, allowedAreas, roleRestrictionsInput, type AdjustableRole, type PanelArea, type RoleName, type RoleRestrictions } from "./permissions";
+export { SLIDE_TONES, homeContentInput, slideInput, type HomeContent, type SlideContent } from "./home";
 
 export const orderInput = z.object({
   accountSession: z.string().min(32).max(100).optional(),
