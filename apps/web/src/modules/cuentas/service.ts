@@ -3,34 +3,38 @@ import { settings } from "@/modules/configuracion/service";
 import { cents, decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { paidCents } from "@/modules/pedidos/order-model";
-import { type Actor } from "@/lib/actor";
+import { accountBalance } from "./balance";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 
 export async function accountView(id: string, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER", "CASHIER"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER", "CASHIER"]);
   const account = await db.attention.findUnique({ where: { id }, include: { table: true, orders: { include: { payments: { include: { refunds: true } } } } } });
   assert(account && (actor.role !== "WAITER" || account.waiterId === actor.id), 404, "Cuenta no encontrada");
-  const active = account.orders.filter(o => !["AWAITING_WAITER", "REJECTED", "CANCELLED"].includes(o.status));
-  const consumption = active.reduce((sum, o) => sum + cents(o.total.toFixed(2)), 0);
-  const total = consumption - cents(account.discount.toFixed(2)) + cents(account.tip.add(account.serviceCharge).toFixed(2));
-  const paid = account.orders.reduce((sum, o) => sum + paidCents(o), 0);
-  // IGV incluido en precios (tasa de Configuración): solo informativo para caja; el documento fiscal lo calcula aparte.
+  const documents = ["ADMIN", "CASHIER", "SUPERVISOR"].includes(actor.role)
+    ? await db.issuedDocument.findMany({ where: { attentionId: id, type: { not: "NOTA_CREDITO" } }, orderBy: { createdAt: "asc" },
+        select: { id: true, type: true, series: true, number: true, status: true, environment: true, creditNotes: { where: { status: "ISSUED" }, select: { id: true } } } })
+    : [];
+  const { consumption, discount, total, paid, due } = accountBalance(account.orders, account);
+  // IGV incluido en precios (tasa de Configuración), informativo para caja. Igual que el comprobante: grava solo la
+  // venta (consumo − descuento); el recargo de servicio y la propina no forman parte de la base.
   const { data: config } = await settings();
-  const base = new Prisma.Decimal(decimal(Math.max(total, 0))).div(new Prisma.Decimal(1).add(config.taxRate)).toDecimalPlaces(2);
+  const sale = Math.max(consumption - discount, 0);
+  const base = new Prisma.Decimal(decimal(sale)).div(new Prisma.Decimal(1).add(config.taxRate)).toDecimalPlaces(2);
   return { id: account.id, status: account.status, version: account.version, tableName: account.table.name,
     total: decimal(total), paid: decimal(paid),
     // Desglose para la pantalla de caja.
-    consumption: decimal(consumption), discount: account.discount.toFixed(2), discountReason: account.discountReason,
-    serviceCharge: account.serviceCharge.toFixed(2), tip: account.tip.toFixed(2), due: decimal(Math.max(total - paid, 0)),
-    taxRate: config.taxRate, taxableBase: base.toFixed(2), tax: new Prisma.Decimal(decimal(Math.max(total, 0))).sub(base).toFixed(2),
+    consumption: decimal(consumption), discount: decimal(discount), discountReason: account.discountReason,
+    serviceCharge: account.serviceCharge.toFixed(2), tip: account.tip.toFixed(2), due: decimal(due),
+    taxRate: config.taxRate, taxableBase: base.toFixed(2), tax: new Prisma.Decimal(decimal(sale)).sub(base).toFixed(2),
     requestedAt: account.requestedAt, openedAt: account.openedAt,
+    documents: documents.map(({ creditNotes, ...d }) => ({ ...d, annulled: creditNotes.length > 0 })),
     payments: account.orders.flatMap(o => o.payments).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
       .map(p => ({ id: p.id, amount: p.amount.toFixed(2), method: p.method, reference: p.reference, createdAt: p.createdAt, refunded: decimal(p.refunds.reduce((s, r) => s + cents(r.amount.toFixed(2)), 0)) })) };
 }
 
 async function changeAccount(id: string, version: number, reopen: boolean, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "Solo el mozo o supervisión puede cambiar la cuenta");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER"], "Solo el mozo o supervisión puede cambiar la cuenta");
   return serial(async tx => {
     const account = await tx.attention.findUnique({ where: { id }, include: { table: true } });
     assert(account && (actor.role !== "WAITER" || account.waiterId === actor.id), 404, "Cuenta no encontrada");

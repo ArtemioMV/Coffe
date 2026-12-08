@@ -3,14 +3,14 @@ import { cents, decimal } from "@restaurant/contracts";
 import { db } from "@restaurant/database";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
 import { activeRedemptions } from "./redemptions";
 import { paidCents } from "@/modules/pedidos/order-model";
 
 export async function setDiscount(id: string, input: unknown, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "El descuento requiere autorización de supervisión");
+  requireRole(actor, ["ADMIN", "SUPERVISOR"], "El descuento requiere autorización de supervisión");
   const data = z.object({ version: z.number().int().min(0), amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), reason: z.string().trim().min(5).max(300) }).parse(input);
   return serial(async tx => {
     const account = await tx.attention.findUnique({ where: { id }, include: { orders: { include: { payments: { include: { refunds: true } } } } } });
@@ -31,7 +31,7 @@ export async function setDiscount(id: string, input: unknown, actor: Actor) {
 }
 
 export async function splitAccount(id: string, input: unknown, actor: Actor) {
-  assert(["ADMIN", "CASHIER", "SUPERVISOR"].includes(actor.role), 403, "No tienes permiso para dividir cuentas");
+  requireRole(actor, ["ADMIN", "CASHIER", "SUPERVISOR"], "No tienes permiso para dividir cuentas");
   const data = z.object({ groups: z.array(z.object({ name: z.string().trim().min(1).max(60), itemIds: z.array(z.cuid()).min(1).max(200) })).min(1).max(30) }).parse(input);
   const account = await db.attention.findUnique({ where: { id }, include: { orders: { orderBy: { number: "asc" }, include: { items: true, payments: { include: { refunds: true } } } } } });
   assert(account && !account.closedAt, 404, "Cuenta no encontrada");

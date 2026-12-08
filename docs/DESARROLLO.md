@@ -45,16 +45,25 @@ Web: http://localhost:3000. En otra terminal: `npm run worker` para correo/recor
 
 Administración publica carta, crea/desactiva mesas, renueva QR, define insumos/recetas y controla usuarios. Una mesa desactivada o sin atención abierta no admite pedidos por QR. La carta cambia desde el panel sin editar código.
 
+### Cobrar y arquear
+
+1. En **Caja**, abre el turno con el efectivo que realmente tienes como fondo inicial.
+2. Abre la cuenta de la mesa. Para efectivo, **Exacto** vuelve a consultar el saldo y completa el importe recibido para el pago elegido. Si otro cajero cambió el saldo antes de confirmar, revisa el importe nuevo y confirma de nuevo.
+3. Pulsa **Cerrar turno y arquear**. El efectivo esperado incluye el fondo inicial, los cobros y las devoluciones en efectivo de ese turno. Para tarjeta, Yape, Plin y transferencias, compara lo esperado con el neto de sus respectivos movimientos.
+4. Registra los importes y pulsa **Confirmar cierre**. Si hubo movimientos en el mismo turno durante el conteo, revisa la nueva previsión. Si otra pestaña cerró ese turno y abrió uno nuevo, inicia un conteo nuevo para el turno vigente.
+5. En **Caja → Mis arqueos**, abre un cierre con **Ver detalle** para ver cuánto se esperaba, cuánto se contó y el faltante o sobrante por medio. El historial muestra los turnos de la cuenta con la que ingresaste.
+
 ## Variables
 
 | Grupo | Variables principales | Criterio |
 |---|---|---|
 | Web | `APP_ORIGIN`, `NEXT_PUBLIC_APP_NAME`, `AUTH_SECRET`, `SESSION_HOURS` | Solo nombre es público; HTTPS configura cookie Secure |
 | PostgreSQL | `POSTGRES_*`, `DATABASE_URL` | Conexión local de Node a 55432; Docker usa sus propias credenciales del mismo entorno |
-| Redis | `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, puertos | 56379 caché y 56380 colas; no intercambiar políticas de memoria |
+| Redis | `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, puertos | Un solo Redis (`noeviction`, AOF) publicado en 56380 y 56379; toda clave de caché debe llevar vencimiento |
 | Pruebas/semilla | `SEED_DEMO`, `SEED_PASSWORD` | Datos locales; nunca cuentas demo en producción |
 | Proveedor | `BUSINESS_NAME`, `BUSINESS_RUC`, `BUSINESS_ADDRESS`, `CLAIMS_EMAIL` | Sin identidad completa el libro no acepta hojas y explica la alternativa presencial |
 | Reseñas públicas | `GOOGLE_PLACES_PLACE_ID`, `GOOGLE_PLACES_API_KEY` | Variables opcionales de servidor para Google Places API (New) |
+| Indexación | `SEO_INDEX_ENABLED`, `GOOGLE_SITE_VERIFICATION` | Habilitar en el dominio HTTPS. Si se elige verificación por etiqueta HTML, su valor sale de Search Console. [Guía de SEO](SEO.md) |
 | Correo | `SMTP_*`, `MAIL_FROM` | Sin configuración las tareas quedan pendientes/fallidas, no se simula correo enviado |
 | Impresión/emisión | `INVOICE_ENDPOINT`, `INVOICE_API_TOKEN`, `PRINT_BRIDGE_*`, `PRINTER_*` | Vacías = desactivadas; ticket térmico de 80 mm por el navegador |
 | Proxy | `TRUST_PROXY` | Solo `true` detrás de Nginx que sobrescribe X-Real-IP; mantener falso en acceso directo |
@@ -79,7 +88,14 @@ npm run db:studio
 
 `npm run test:integration` levanta un PostgreSQL embebido efímero y aplica las migraciones versionadas. Cubre concurrencia, idempotencia, inventario, cobros, puntos y cierre de mesa.
 
-Antes del navegador: `$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Get-Location) '.cache/playwright'` y `npx playwright install chromium`. `test:e2e` crea una base efímera `restaurant_test_*` en PostgreSQL local, aplica migraciones, carga demo, levanta otra web en 3100 y elimina solo esa base al terminar. No reutiliza la base de desarrollo ni el servidor 3000. Las capturas quedan en `.cache/`.
+Antes de ejecutar las pruebas de navegador, deja PostgreSQL local disponible (`npm run infra:up`) y ejecuta `npx playwright install chromium`. Playwright usa su caché habitual de navegadores. `test:e2e` crea una base efímera `restaurant_test_*` en PostgreSQL local, aplica migraciones, carga demo, levanta otra web en 3100 y elimina solo esa base al terminar. No reutiliza la base de desarrollo ni el servidor 3000. Las capturas de los recorridos quedan en `.cache/` y Playwright guarda las trazas de fallos en `test-results/`.
+
+Para repetir recorridos concretos:
+
+```powershell
+npm run test:e2e -- qa-panel.spec.ts qa-atencion.spec.ts panel-feedback.spec.ts
+npm run test:e2e -- avisos-vivo.spec.ts caja.spec.ts seo.spec.ts
+```
 
 Prisma 6.19.3 fijado con migraciones SQL en Git. Nuevos cambios: `npm run db:migrate -- --name descripcion`, revisar SQL y validar staging. Producción: `db:deploy` una vez por release, nunca reset/db push/borrado de volumen. La migración incluye restricciones de integridad adicionales y una única atención abierta por mesa.
 
@@ -91,4 +107,4 @@ Para usar las ampliaciones: `/panel?vista=operations` (administración) y pesta�
 
 El servicio `backup` guarda dumps diarios en `backups/docker` y comprueba una restauración mensual aislada. `node scripts/print-bridge.mjs` implementa el agente opcional con `PRINT_BRIDGE_TOKEN` e IP `PRINTER_HOST`; no iniciarlo sin impresora definida. El adaptador fiscal recibe snapshot e `Idempotency-Key` y exige respuesta `ISSUED` con `providerReference` o `REJECTED`; no equivale a una integración ya certificada con un OSE concreto. La configuración opcional TLS vive en `compose.tls.yml`, requiere `RESTAURANT_DOMAIN`, certificado `infra/certs/fullchain.pem`, clave `infra/certs/privkey.pem` y `STACK_ORIGIN` HTTPS coincidente.
 
-Validación actual: tipos, 341 unitarias, 54 de integración y tres E2E aprobados; compilación Docker y migraciones aplicadas. Panel y preparación HTTP 200, ancho móvil 390 px sin desbordamiento, respaldo diario y restauración aislada comprobados. Detalle de conexiones y operación en [OPERACION_COMPLETA.md](OPERACION_COMPLETA.md).
+QA local del 5 de diciembre de 2026: tipos correctos, 368 pruebas unitarias, 98 de integración y 28 de navegador aprobadas. Los recorridos cubrieron los seis roles, pedido por QR, cocina y entrega en vivo, caja y arqueo concurrente, catálogo, inventario, gestión, reclamos, sugerencias y vistas de móvil, tableta y escritorio. El correo real, SUNAT y Search Console se verifican con el entorno de publicación. [Despliegue y operación](OPERACION_COMPLETA.md) · [Configuración de SUNAT](FACTURACION_SUNAT.md) · [Configuración de Search Console](SEO.md)

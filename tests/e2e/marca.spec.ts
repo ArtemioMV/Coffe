@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 test("marca legible y sin desbordes en escritorio y móvil", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("La Posada Cajamarquina");
+  await expect(page).toHaveTitle("La Posada Cajamarquina | Restaurante campestre en Víctor Larco Herrera");
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     for (const selector of [".brand img", ".footer-brand img", ".carousel-art.has-image img"]) {

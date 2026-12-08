@@ -2,12 +2,13 @@ import { z } from "zod";
 import { cents, decimal } from "@restaurant/contracts";
 import { db, Prisma } from "@restaurant/database";
 import { serial } from "@/lib/transaction";
-import { Actor } from "@/lib/actor";
+import { type Actor, requireRole, CASH_DESK } from "@/lib/actor";
 import { accessibleOrder } from "@/modules/pedidos/service";
 import { orderView, viewFor, orderInclude, BILLABLE, paidCents } from "@/modules/pedidos/order-model";
 import { assert } from "@/lib/http";
 import { event } from "@/modules/notificaciones/service";
 import { settings, configuredBusiness } from "@/modules/configuracion/service";
+import { accountBalance } from "@/modules/cuentas/balance";
 
 /** Comandas del pedido de la mesa (la primera y las que se le sumaron), en orden. */
 async function accountOrders(tx: Prisma.TransactionClient, orderId: string) {
@@ -17,9 +18,17 @@ async function accountOrders(tx: Prisma.TransactionClient, orderId: string) {
   return tx.order.findMany({ where: order.attentionId ? { attentionId: order.attentionId } : { OR: [{ id: rootId }, { parentId: rootId }] }, include: orderInclude, orderBy: { number: "asc" } });
 }
 
+export async function paymentBalance(orderId: string, actor: Actor) {
+  requireRole(actor, CASH_DESK, "Solo caja o administración puede consultar el saldo de cobro");
+  return db.$transaction(async tx => {
+    const group = await accountOrders(tx, orderId);
+    return { due: decimal(accountBalance(group, group[0]?.attention).due) };
+  }, { isolationLevel: "RepeatableRead" });
+}
+
 /** Datos del ticket/comanda/precuenta. Lo usan la API y la página de impresión (render en servidor). */
 export async function ticketData(id: string, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER", "CASHIER", "KITCHEN"].includes(actor.role), 403, "No tienes permiso para esta operación");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER", "CASHIER", "KITCHEN"], "No tienes permiso para esta operación");
   const order = await accessibleOrder(id, actor, null);
   if (actor.role === "KITCHEN") assert(!["AWAITING_WAITER", "REJECTED", "CANCELLED"].includes(order.status), 403, "Comanda aún no confirmada");
   // Precuenta y ticket son del pedido completo de la mesa: todas sus comandas confirmadas. Cocina solo ve su comanda.
@@ -45,9 +54,9 @@ export async function ticketData(id: string, actor: Actor) {
  * Un pedido de una sola comanda se comporta igual que antes. La clave de idempotencia identifica el cobro entero.
  */
 export async function payOrder(orderId: string, input: unknown, key: string | null, actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "Solo caja o administración puede registrar pagos");
+  requireRole(actor, CASH_DESK, "Solo caja o administración puede registrar pagos");
   assert(key && /^[a-zA-Z0-9_-]{20,100}$/.test(key), 400, "Falta clave de idempotencia");
-  const data = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), method: z.enum(["EFECTIVO", "TARJETA", "YAPE", "PLIN", "TRANSFERENCIA"]), reference: z.string().trim().max(100).default(""), itemIds: z.array(z.cuid()).max(200).optional() }).parse(input);
+  const data = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), expectedDue: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(), method: z.enum(["EFECTIVO", "TARJETA", "YAPE", "PLIN", "TRANSFERENCIA"]), reference: z.string().trim().max(100).default(""), itemIds: z.array(z.cuid()).max(200).optional() }).parse(input);
   assert(cents(data.amount) > 0, 422, "El importe debe ser positivo");
   assert(data.method === "EFECTIVO" || data.reference.length >= 3, 422, "Indica referencia del cobro conciliado");
   return serial(async tx => {
@@ -63,17 +72,17 @@ export async function payOrder(orderId: string, input: unknown, key: string | nu
     }
     const shift = await tx.cashShift.findFirst({ where: { actorId: actor.id, closedAt: null } });
     assert(shift, 409, "Abre tu turno de caja antes de registrar cobros");
-    const billable = group.filter(o => BILLABLE.includes(o.status));
+    const { billable, discount: accountDiscount, charges, due: totalDueBefore } = accountBalance(group, group[0].attention);
     assert(billable.length, 409, "Pedido no habilitado para cobro");
-    let discount = cents(group[0].attention?.discount.toFixed(2) || "0");
+    assert(data.expectedDue === undefined || cents(data.expectedDue) === totalDueBefore, 409, `El saldo cambió a S/ ${decimal(totalDueBefore)}. Revisa el importe antes de cobrar.`);
+    let discount = accountDiscount;
     const net = new Map(billable.map((order, index) => {
       const gross = cents(order.total.toFixed(2)), cut = Math.min(gross, discount);
       discount -= cut;
-      return [order.id, gross - cut + (index === billable.length - 1 ? cents(order.attention ? order.attention.tip.add(order.attention.serviceCharge).toFixed(2) : "0") : 0)];
+      return [order.id, gross - cut + (index === billable.length - 1 ? charges : 0)];
     }));
     const due = (o: (typeof billable)[number]) => net.get(o.id)! - paidCents(o);
-    const totalDueBefore = billable.reduce((sum, o) => sum + due(o), 0);
-    assert(cents(data.amount) <= totalDueBefore, 409, "El cobro excede el saldo");
+    assert(cents(data.amount) <= totalDueBefore, 409, `El cobro excede el saldo de S/ ${decimal(totalDueBefore)}`);
     const fullyPaid = cents(data.amount) === totalDueBefore && !group.some(o => o.status === "AWAITING_WAITER");
     if (data.itemIds) {
       const selected = new Set(data.itemIds);
@@ -123,6 +132,7 @@ export async function payOrder(orderId: string, input: unknown, key: string | nu
       remaining -= part;
       if (!remaining) break;
     }
+    assert(remaining === 0, 409, "No se pudo asignar el cobro completo a las comandas");
     const root = group[0];
     if (fullyPaid && root.attentionId) await tx.attention.update({ where: { id: root.attentionId }, data: { status: "PAID", paidAt: new Date(), version: { increment: 1 } } });
     const recipients = [...customers];

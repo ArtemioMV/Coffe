@@ -23,15 +23,17 @@ function readStored(storageKey: string): CartLine[] {
 
 /** Carrito de la mesa guardado en el navegador. Cada cambio invalida la clave idempotente del envío. */
 export function useCart(storageKey: string, products: Product[]) {
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const [stored, setStored] = useState<{ key: string; lines: CartLine[] }>();
+  const ready = stored?.key === storageKey;
+  const cart = ready ? stored.lines : [];
   const idempotencyKey = useRef("");
 
   useEffect(() => {
-    setCart(readStored(storageKey));
+    setStored({ key: storageKey, lines: readStored(storageKey) });
   }, [storageKey]);
 
   function save(next: CartLine[]) {
-    setCart(next);
+    setStored({ key: storageKey, lines: next });
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {}
@@ -63,7 +65,7 @@ export function useCart(storageKey: string, products: Product[]) {
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-    setCart([]);
+    setStored({ key: storageKey, lines: [] });
     idempotencyKey.current = "";
   }
 
@@ -78,5 +80,5 @@ export function useCart(storageKey: string, products: Product[]) {
   const total = items.reduce((sum, i) => sum + cents(i.unitPrice) * i.quantity, 0) / 100;
   const quantityOf = (productId: string) => cart.find(i => i.productId === productId)?.quantity ?? 0;
 
-  return { items, count, total, quantityOf, change, configure, setNote, clear, idempotencyKey };
+  return { ready, items, count, total, quantityOf, change, configure, setNote, clear, idempotencyKey };
 }

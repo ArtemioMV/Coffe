@@ -12,8 +12,9 @@ const tls = process.argv.includes("--tls");
 const base = ["compose", "-f", "compose.yml", ...(tls ? ["-f", "compose.tls.yml"] : [])];
 const dev = ["compose", "-f", "compose.yml", "-f", "compose.dev.yml"];
 const commands = {
-  up: [...base, "up", "-d", "--build", "--wait"],
-  infra: [...dev, "up", "-d", "--wait", "postgres", "redis-cache", "redis-queue"],
+  // --remove-orphans retira contenedores de servicios que ya no existen (p. ej. las dos Redis antiguas).
+  up: [...base, "up", "-d", "--build", "--wait", "--remove-orphans"],
+  infra: [...dev, "up", "-d", "--wait", "--remove-orphans", "postgres", "redis"],
   down: [...base, "down"],
   ps: [...base, "ps"],
   logs: [...base, "logs", "--tail", "100", "-f", "web", "worker", "nginx"],
@@ -32,6 +33,9 @@ if (!args) {
 const env = { ...process.env, BUILDX_BAKE_ENTITLEMENTS_FS: "0" };
 const result = spawnSync("docker", args, { stdio: "inherit", env, shell: process.platform === "win32" });
 if (name === "up" && result.status === 0) {
+  // «migrate» es de un solo uso: ya aplicó las migraciones y terminó. Se quita para no dejar un contenedor
+  // detenido a la vista; el próximo «up» lo vuelve a crear.
+  spawnSync("docker", [...base, "rm", "-f", "migrate"], { stdio: "ignore", env, shell: process.platform === "win32" });
   console.log(`\nListo: ${process.env.STACK_ORIGIN || "http://localhost:" + (process.env.HTTP_PORT || "8080")}`);
 }
 process.exit(result.status ?? 1);

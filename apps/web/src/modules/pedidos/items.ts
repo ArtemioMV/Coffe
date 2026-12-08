@@ -3,7 +3,7 @@ import { cents, decimal, nextStatus } from "@restaurant/contracts";
 import { assert, HttpError } from "@/lib/http";
 import { serial } from "@/lib/transaction";
 import { orderInclude, viewFor } from "@/modules/pedidos/order-model";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
 
@@ -18,7 +18,7 @@ export function deriveOrderStatus(items: { status: string }[]): OrderStatus {
 }
 
 export async function changeItem(id: string, action: string, version: number, reason: string, actor: Actor, transaction?: Prisma.TransactionClient) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER", "KITCHEN"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER", "KITCHEN"]);
   assert(["prepare", "ready", "acknowledge", "deliver", "cancel"].includes(action), 422, "Acción de plato inválida");
   const work = async (tx: Prisma.TransactionClient) => {
     const item = await tx.orderItem.findUnique({ where: { id }, include: { order: { include: orderInclude } } });
@@ -55,7 +55,7 @@ export async function changeItem(id: string, action: string, version: number, re
     await tx.order.update({ where: { id: order.id }, data: { status: derived, total: decimal(total), version: { increment: 1 } } });
     await tx.orderHistory.create({ data: { orderId: order.id, actorId: actor.id, status: `ITEM_${status}`, reason: `${item.name}: ${reason || action}${action === "cancel" && !["AWAITING_WAITER", "PENDING"].includes(item.status) ? " (merma, sin devolución de insumos)" : ""}` } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: `item.${action}`, resource: id } });
-    const recipients = [action === "prepare" ? null : order.attention?.waiterId, ...await staffIds(tx, ["ADMIN"]), order.customerId].filter((v): v is string => Boolean(v) && v !== actor.id);
+    const recipients = [order.attention?.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"]), order.customerId].filter((v): v is string => Boolean(v) && v !== actor.id);
     await event(tx, `order.item.${action}`, order.id,
       `Mesa ${order.attention?.table.name || "—"}: ${item.name} ${action === "ready" ? "listo para recoger" : action === "deliver" ? "entregado" : action === "cancel" ? "anulado" : action === "acknowledge" ? "en recogida" : "en preparación"}`, recipients, reason, undefined, item.id);
     if (["acknowledge", "deliver", "cancel"].includes(action)) await tx.notification.updateMany({ where: { itemId: id, acknowledgedAt: null }, data: { acknowledgedAt: now } });

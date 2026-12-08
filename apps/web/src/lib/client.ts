@@ -5,6 +5,8 @@ export type Category = { id: string; name: string; products: Product[] };
 export type Order = { id: string; number: number; accountId: string; accountNumber: number; round: number; tableName: string; attentionId?: string | null; accountStatus?: string; accountVersion?: number; accountDiscount?: string; accountTip?: string; status: string; version: number; total: string; paid: string; rated?: boolean; createdAt: string; guestName: string; notes: string; acknowledgedAt: string | null; items: { id: string; productId: string; name: string; price: string; basePrice?: string; modifiers?: { id: string; name: string; priceExtra: string }[]; quantity: number; notes: string; station: string; status: string; version: number; acknowledgedAt?: string | null }[] };
 export type Table = { id: string; name: string; zone: string; seats: number; active: boolean; recentAttentions: { id: string; openedAt: string; closedAt: string; waiter: { name: string } }[]; attentions: { id: string; waiterId: string; status: string; version: number; waiter: { id: string; name: string } }[] };
 export type Notice = { id: string; sequence: number; orderId: string | null; title: string; body: string; readAt: string | null; acknowledgedAt: string | null; createdAt: string };
+/** Acción del panel: ejecuta, recarga y avisa. `success` = texto del aviso al terminar bien; `false` = sin aviso. */
+export type Run = (task: () => Promise<unknown>, success?: string | false) => Promise<void>;
 /** Error de la API con el código HTTP, para distinguir sesión vencida (401) de otros fallos. */
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { productInput } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { invalidateMenu } from "./service";
 import { removeReplacedPhoto } from "./product-editor";
@@ -47,7 +47,7 @@ export async function saveModifiers(productId: string, input: unknown, actor: Ac
 }
 
 export async function exhaustProduct(id: string, input: unknown, actor: Actor) {
-  assert(["ADMIN", "KITCHEN"].includes(actor.role), 403, "Solo cocina o administración puede marcar agotado");
+  requireRole(actor, ["ADMIN", "KITCHEN"], "Solo cocina o administración puede marcar agotado");
   const data = z.object({ available: z.boolean() }).parse(input);
   const result = await serial(async tx => {
     await tx.product.update({ where: { id }, data: { available: data.available, version: { increment: 1 } } });

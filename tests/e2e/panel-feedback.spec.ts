@@ -24,3 +24,21 @@ test("el panel distingue un fallo de carga de una lista vacía y se recupera al 
   await expect(page.getByText("No hay pedidos en esta vista.")).toBeVisible();
   await expect(page.getByText("Todo tranquilo por aquí")).toHaveCount(0);
 });
+
+test("Actualizar recupera el módulo de gestión tras un fallo de carga", async ({ page, baseURL }) => {
+  const login = await page.request.post("/api/v1/auth/login", {
+    headers: { Origin: baseURL! },
+    data: { email: "admin@restaurante.test", password: process.env.SEED_PASSWORD },
+  });
+  expect(login.status()).toBe(200);
+
+  await page.route("**/api/v1/operations/metadata", route => route.fulfill({ status: 503, json: { error: "No se pudo cargar gestión." } }));
+  await page.goto("/panel?vista=operations");
+  const module = page.locator(".operation-panel");
+  await expect(module.getByRole("alert")).toContainText("No se pudo cargar gestión.");
+  await expect(module.getByText("Cargando operación…")).toHaveCount(0);
+  await page.unroute("**/api/v1/operations/metadata");
+  await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+  await expect(module.getByRole("heading", { name: "Proveedores", exact: true })).toBeVisible();
+  await expect(module.getByRole("alert")).toHaveCount(0);
+});

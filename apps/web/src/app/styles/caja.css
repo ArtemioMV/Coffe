@@ -13,10 +13,6 @@
 .cash-shift form { margin-top: .9rem; }
 .cash-arqueo { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .cash-arqueo h3 { margin: 0 0 .5rem; font-size: .95rem; }
-.cash-arqueo dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .4rem .9rem; margin: 0; }
-.cash-arqueo dl div { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem .55rem; border-radius: 6px; background: var(--surface-alt); font-size: .85rem; }
-.cash-arqueo dl div.is-off { background: var(--carmine-soft); color: var(--carmine); font-weight: 600; }
-.cash-arqueo dt, .cash-arqueo dd { margin: 0; }
 
 /* Lista + detalle */
 .cash-layout { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); align-items: start; gap: 1rem; }
@@ -64,6 +60,13 @@
 .cash-payments li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
 .cash-payments li span:nth-child(2) { color: var(--muted); }
 .cash-payments strong { font-variant-numeric: tabular-nums; }
+/* Comprobante de la cuenta pagada (issue-document.tsx). */
+.cash-documents { margin: 0 0 1rem; padding-top: .85rem; border-top: 1px solid var(--line); }
+.cash-documents h3 { margin: 0 0 .5rem; font-size: .9rem; }
+.cash-document-list { display: grid; gap: .25rem; margin: 0 0 .75rem; padding: 0; list-style: none; font-size: var(--control-text); }
+.cash-document-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.cash-document-list small { display: block; color: var(--muted); font-size: .75rem; }
+@media (max-width: 640px) { .cash-document-list li, .cash-payments li { grid-template-columns: minmax(0, 1fr); gap: .15rem; } }
 
 .split-people { max-width: 9rem; }
 .split-parts { display: grid; gap: .3rem; margin: 0 0 .6rem; padding: 0; list-style: none; }

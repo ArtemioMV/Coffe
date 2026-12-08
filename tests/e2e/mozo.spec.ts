@@ -65,7 +65,8 @@ test("el mozo toma el pedido en la misma pestaña y va directo a cocina", async 
   await expect(page.locator(".thermal-ticket")).toContainText("S/ 27.00");
 
   await page.getByRole("button", { name: "Volver", exact: true }).click();
-  await page.getByRole("button", { name: "Código de visita", exact: true }).click();
+  await page.getByRole("button", { name: `Acciones de la mesa ${table.name}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Código de visita", exact: true }).click();
   const code = await page.getByRole("dialog", { name: /Código de visita/ }).getByText(/^[0-9A-F]{8}$/).innerText();
   const guest = await browser.newPage({ baseURL });
   try {

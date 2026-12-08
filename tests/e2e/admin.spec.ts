@@ -38,7 +38,10 @@ test("panel administra carta, QR e insumos con consumo y devolución", async ({ 
   const tableTiles = page.locator(".mesa-tile");
   await tableTiles.nth(1).click();
   await expect(tableTiles.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("complementary", { name: /^Mesa / }).getByRole("button", { name: "Ver QR" })).toBeVisible();
+  // Las acciones secundarias de la mesa (QR, editar, desactivar…) viven en su menú «⋮».
+  await page.getByRole("complementary", { name: /^Mesa / }).getByRole("button", { name: /^Acciones de la mesa / }).click();
+  await expect(page.getByRole("menuitem", { name: "Ver QR", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.screenshot({ path: ".cache/admin-mesas.png", fullPage: true });
 
   const admin = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! }, storageState: await page.context().storageState() });
@@ -61,8 +64,8 @@ test("panel administra carta, QR e insumos con consumo y devolución", async ({ 
   expect(Number(await stock())).toBe(1);
   await page.goto(`/panel?vista=tables&mesa=${table.id}`);
   await expect(page.getByText("Cierre pendiente de entrega o pago")).toBeVisible();
-  const qrButton = page.getByRole("button", { name: "Ver QR", exact: true });
-  await expect(qrButton).toHaveCSS("height", "36px");
+  const menuButton = page.getByRole("button", { name: `Acciones de la mesa ${table.name}`, exact: true });
+  await expect(menuButton).toHaveCSS("height", "36px");
   const takeOrder = page.getByRole("link", { name: "Tomar pedido", exact: true });
   expect((await takeOrder.boundingBox())!.width).toBeLessThan(150);
 

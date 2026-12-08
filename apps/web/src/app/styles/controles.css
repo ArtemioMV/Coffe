@@ -1,0 +1,61 @@
+/* Controles compartidos del panel: menú «⋮», avisos breves, selectores y confirmaciones
+   (components/action-menu.tsx, toast.tsx, select.tsx, confirm-dialog.tsx). Todo usa los tokens de theme.css. */
+
+/* ---- Menú de acciones «⋮» ---- */
+.action-menu-trigger { width: var(--control-height); padding: 0; color: var(--ink-secondary); }
+.action-menu-trigger svg { width: 18px; height: 18px; }
+.action-menu-trigger[aria-expanded="true"] { background: var(--carmine-soft); color: var(--carmine); }
+/* Popover: el navegador lo centra por defecto; aquí se posiciona junto al botón (top/left los pone el componente). */
+.action-menu { position: fixed; inset: auto; margin: 0; display: none; min-width: 12rem; max-width: min(18rem, calc(100vw - 1rem)); padding: .3rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-md); }
+.action-menu:popover-open { display: grid; gap: 1px; }
+.action-menu hr { margin: .25rem .2rem; border: 0; border-top: 1px solid var(--line); }
+.action-menu-item { display: flex; align-items: center; min-height: var(--control-height); padding: 0 .75rem; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; font-size: var(--control-text); font-weight: 600; white-space: nowrap; transition: background-color .15s, color .15s; }
+.action-menu-item:hover:not(:disabled), .action-menu-item:focus-visible { background: var(--surface-alt); color: var(--carmine); outline: none; }
+.action-menu-item.is-danger { color: var(--red); }
+.action-menu-item.is-danger:hover:not(:disabled), .action-menu-item.is-danger:focus-visible { background: #fdecec; color: var(--red); }
+.action-menu-item:disabled { color: var(--muted); cursor: not-allowed; }
+/* Subpestañas de una sección (Gestión): la activa en granate, como el menú lateral. */
+.subtabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.subtabs .button[aria-pressed="true"] { background: var(--carmine); border-color: var(--carmine); color: #fff; }
+/* Fila de tabla o lista con su menú a la derecha. */
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; }
+
+/* ---- Avisos breves (toast) ---- */
+.toaster { position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; border: 0; background: transparent; display: none; overflow: visible; }
+.toaster:popover-open { display: grid; gap: .5rem; justify-items: end; }
+.toast { display: flex; align-items: center; gap: .5rem; width: min(22rem, calc(100vw - 2rem)); padding: .55rem .55rem .55rem .9rem; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; background: var(--paper); box-shadow: var(--shadow-md); animation: toast-in .18s ease-out both; }
+.toast p { flex: 1; margin: 0; font-size: var(--control-text); font-weight: 600; color: var(--ink); }
+.toast p small { display: block; margin-top: .1rem; font-weight: 400; font-size: .78rem; color: var(--ink-secondary); }
+.toast-error { border-left-color: var(--red); }
+.toast-notice { border-left-color: var(--carmine); }
+.toast-close { display: grid; place-items: center; flex: none; width: var(--control-height); height: var(--control-height); border-radius: 6px; background: transparent; color: var(--muted); }
+.toast-close:hover { background: var(--surface-alt); color: var(--carmine); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .toaster { inset: auto .75rem .75rem .75rem; } .toaster:popover-open { justify-items: stretch; } .toast { width: auto; } }
+
+/* ---- Confirmación ---- */
+.confirm-body { margin-bottom: 1rem; font-size: .9rem; color: var(--ink-secondary); }
+.confirm-body p { margin: 0 0 .5rem; }
+
+/* ---- Selectores ----
+   Base (todos los navegadores): campo con chevron propio, definido en globals.css.
+   Navegadores con selector personalizable (Chrome/Edge 135+): la lista desplegable también lleva el estilo
+   del panel en lugar del menú gris del sistema. Donde no existe, queda el selector nativo, que sigue siendo
+   el más cómodo en celular. */
+@supports (appearance: base-select) {
+  select:not([multiple]) { appearance: base-select; display: flex; align-items: center; background-image: none; padding-right: .55rem; }
+  select:not([multiple])::picker-icon { content: ""; width: 16px; height: 16px; margin-left: auto; background: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' stroke='%2378716c' fill='none' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E"); transition: rotate .15s; }
+  select:not([multiple]):open::picker-icon { rotate: 180deg; }
+  select:not([multiple])::picker(select) { appearance: base-select; margin-top: 4px; padding: .3rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); box-shadow: var(--shadow-md); max-height: min(20rem, 60dvh); }
+  select:not([multiple]) option { display: flex; align-items: center; gap: .5rem; min-height: var(--control-height); padding: 0 .65rem; border-radius: 6px; font-size: var(--control-text); color: var(--ink); }
+  select:not([multiple]) option:hover, select option:focus-visible { background: var(--surface-alt); color: var(--carmine); outline: none; }
+  select:not([multiple]) option:checked { font-weight: 600; color: var(--carmine); }
+  select:not([multiple]) option::checkmark { order: 1; margin-left: auto; color: var(--carmine); }
+  select:not([multiple]) option:disabled { color: var(--muted); }
+}
+
+/* Cifras en tablas: alineadas a la derecha y con números de ancho fijo. */
+td.numeric, th.numeric { text-align: right; font-variant-numeric: tabular-nums; }
+/* Barra de filtros sobre una tabla (buscador + selector). */
+.table-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.table-filters select { width: auto; min-width: 12rem; }

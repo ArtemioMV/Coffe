@@ -4,16 +4,16 @@ import Link from "next/link";
 import { UtensilsCrossed, Armchair, CookingPot, Printer, Wallet, Sparkles, Check, Clock } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { cents, money, statusLabels } from "@restaurant/contracts";
-import { mutation, User, Order, Table, dateTime } from "@/lib/client";
+import { mutation, User, Order, Table, dateTime, type Run } from "@/lib/client";
 import { DisclosureSummary } from "@/components/disclosure-summary";
+import { ActionMenu } from "@/components/action-menu";
+import { ReasonDialog } from "@/components/reason-dialog";
 import { KitchenBoard } from "@/modules/pedidos/kitchen-board";
 import { PendingEdit } from "@/modules/pedidos/pending-edit";
 import { AccountTools } from "@/modules/caja/account-tools";
 import { PaymentForm } from "@/modules/caja/payment-form";
 import { Pagination, usePaged } from "@/components/pagination";
 import { UndoButton } from "@/modules/pedidos/undo-button";
-
-type Run = (task: () => Promise<unknown>) => Promise<void>;
 
 const BILLABLE = ["PENDING", "PREPARING", "READY", "DELIVERED"];
 
@@ -40,16 +40,24 @@ function isTodayLima(iso: string) {
 export function OrdersView({ orders, tables = [], user, run, busy }: { orders: Order[]; tables?: Table[]; user: User; run: Run; busy: boolean }) {
   const [filter, setFilter] = useState(user.role === "CASHIER" ? "unpaid" : "active");
   const kitchenView = user.role === "KITCHEN";
+  // Acción que necesita motivo (rechazar, cancelar, anular): se pide en una ventana en lugar de prompt().
+  const [asking, setAsking] = useState<{ title: string; confirm: string; success: string; send: (reason: string) => Promise<unknown> } | null>(null);
 
+  const done: Record<string, string> = { confirm: "Pedido confirmado y enviado a cocina.", prepare: "Pedido en preparación.", ready: "Pedido listo para recoger.", acknowledge: "Avisado: vas a recoger el pedido.", deliver: "Entrega confirmada.", reject: "Pedido rechazado.", cancel: "Pedido cancelado." };
   async function action(order: Order, value: string) {
-    let reason = "";
-    if (["reject", "cancel"].includes(value)) {
-      const input = prompt("Motivo (mínimo 5 caracteres)");
-      if (!input) return;
-      reason = input;
-    }
-    await run(() => mutation(`orders/${order.id}/transition`, { action: value, version: order.version, reason }));
+    const send = (reason = "") => mutation(`orders/${order.id}/transition`, { action: value, version: order.version, reason });
+    if (value === "reject") return setAsking({ title: `Rechazar el pedido #${order.accountNumber}`, confirm: "Rechazar pedido", success: done.reject, send });
+    if (value === "cancel") return setAsking({ title: `Cancelar el pedido #${order.accountNumber}`, confirm: "Cancelar pedido", success: done.cancel, send });
+    await run(() => send(), done[value]);
   }
+  const voidItem = (item: Order["items"][number]) => setAsking({
+    title: `Anular «${item.name}»`, confirm: "Anular plato", success: `«${item.name}» anulado.`,
+    send: reason => mutation(`items/${item.id}/transition`, { action: "cancel", version: item.version, reason })
+  });
+  const reasonDialog = (
+    <ReasonDialog open={Boolean(asking)} title={asking?.title ?? ""} confirmLabel={asking?.confirm ?? ""} busy={busy} onClose={() => setAsking(null)}
+      onSubmit={reason => { const current = asking; if (current) void run(() => current.send(reason), current.success); }} />
+  );
 
   function actions(order: Order) {
     const waiter = ["ADMIN", "SUPERVISOR", "WAITER"].includes(user.role);
@@ -90,9 +98,9 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
           </>
         )}
         {["ADMIN", "SUPERVISOR"].includes(user.role) && ["AWAITING_WAITER", "PENDING", "PREPARING", "READY"].includes(order.status) && (
-          <Button disabled={busy} variant="ghost" onClick={() => void action(order, "cancel")}>
-            Cancelar
-          </Button>
+          <ActionMenu label={`Más acciones del pedido #${order.accountNumber}${order.round > 1 ? ` · comanda ${order.round}` : ""}`} actions={[
+            { label: "Cancelar pedido", danger: true, disabled: busy, onSelect: () => void action(order, "cancel") }
+          ]} />
         )}
       </>
     );
@@ -143,7 +151,7 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
                 </>
               )}
               {((["ADMIN", "SUPERVISOR"].includes(user.role) && ["PENDING", "PREPARING", "READY"].includes(item.status)) || (user.role === "WAITER" && item.status === "PENDING")) && (
-                <Button variant="outline" disabled={busy} onClick={() => { const reason = prompt(`Motivo para anular ${item.name}`); if (reason) void run(() => mutation(`items/${item.id}/transition`, { action: "cancel", version: item.version, reason })); }}>Anular plato</Button>
+                <ActionMenu label={`Más acciones de ${item.name}`} actions={[{ label: "Anular plato", danger: true, disabled: busy, onSelect: () => voidItem(item) }]} />
               )}
             </div>
           </div>
@@ -211,7 +219,8 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
     const billable = group.filter(o => BILLABLE.includes(o.status));
     const adjustments = cents(first.accountTip ?? "0") - cents(first.accountDiscount ?? "0");
     const total = ((multi ? billable : group).reduce((sum, o) => sum + cents(o.total), 0) + adjustments) / 100;
-    const due = accountDueCents(group) / 100;
+    const dueCents = accountDueCents(group);
+    const due = dueCents / 100;
     return (
       <article key={first.accountId} className={`order-card ${group.some(o => o.status === "READY") ? "order-ready" : ""}`}>
         <div className="order-card-header">
@@ -274,13 +283,13 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
           )}
         </div>
         {["ADMIN", "CASHIER"].includes(user.role) && due > 0.004 && (
-          <PaymentForm orderId={first.id} due={due} run={run} busy={busy} />
+          <PaymentForm orderId={first.id} dueCents={dueCents} run={run} busy={busy} />
         )}
       </article>
     );
   }
 
-  if (kitchenView) return <KitchenBoard orders={orders} renderOrder={renderCommand} />;
+  if (kitchenView) return <><KitchenBoard orders={orders} renderOrder={renderCommand} />{reasonDialog}</>;
 
   // Métricas de control operativo por rol (hoy en zona horaria America/Lima)
   const todayOrders = orders.filter(o => isTodayLima(o.createdAt));
@@ -409,6 +418,7 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
       ) : (
         <p className="workspace-message">No hay pedidos en esta vista.</p>
       )}
+      {reasonDialog}
     </>
   );
 }

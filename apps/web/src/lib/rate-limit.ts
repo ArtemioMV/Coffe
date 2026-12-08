@@ -1,17 +1,13 @@
-import Redis from "ioredis";
 import { HttpError } from "./http";
+import { cacheClient, cacheKey } from "./cache";
 const local = new Map<string, { count: number; until: number }>();
-let client: Redis | undefined;
 export async function rateLimit(request: Request, group: string, max = 30, scope: "ip" | "shared" = "ip") {
   // Nginx sobrescribe X-Real-IP. Acceso directo: bucket común, nunca confiar en X-Forwarded-For del cliente.
   const ip = process.env.TRUST_PROXY === "true" ? request.headers.get("x-real-ip") || "unknown" : "local";
-  const key = `${process.env.REDIS_NAMESPACE || "restaurant"}:limit:${group}:${scope === "shared" ? "shared" : ip}`;
+  const key = cacheKey("limit", group, scope === "shared" ? "shared" : ip);
   let count: number;
-  if (process.env.REDIS_CACHE_URL) {
-    if (!client) {
-      client = new Redis(process.env.REDIS_CACHE_URL, { lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false, retryStrategy: times => Math.min(times * 500, 10000), connectTimeout: 1000 });
-      client.on("error", () => {});
-    }
+  const client = cacheClient();
+  if (client) {
     try {
       const result = await client.eval("local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n", 1, key);
       count = Number(result);

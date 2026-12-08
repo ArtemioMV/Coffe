@@ -113,6 +113,9 @@ describe("cierre de mesa con saldo", () => {
     const visit = await closeTable(table.id, cashier);
     expect(visit.closedAt).not.toBeNull();
     expect(await db.auditLog.count({ where: { actorId: cashier.id, resource: visit.id, action: "attention.close" } })).toBe(1);
+    const notice = await db.outboxEvent.findFirstOrThrow({ where: { type: "attention.close", aggregateId: visit.id } });
+    const recipients = (await db.notification.findMany({ where: { eventId: notice.id } })).map(row => row.userId);
+    expect(recipients).toEqual(expect.arrayContaining([waiter.id, kitchen.id]));
   });
 
   it("no cancela un pedido con pagos registrados", async () => {

@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { Prisma } from "@restaurant/database";
 import { assert } from "@/lib/http";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { operation } from "@/modules/operacion/idempotency";
 import { settings } from "@/modules/configuracion/service";
 
 const quantity = z.string().regex(/^\d{1,7}(\.\d{1,3})?$/).refine(v => new Prisma.Decimal(v).gt(0), "La cantidad debe ser positiva");
 const cost = z.string().regex(/^\d{1,7}(\.\d{1,4})?$/);
-const manage = (actor: Actor) => assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "No tienes permiso para modificar inventario");
+const manage = (actor: Actor) => requireRole(actor, ["ADMIN", "SUPERVISOR"], "No tienes permiso para modificar inventario");
 
 export async function moveStock(tx: Prisma.TransactionClient, data: { ingredientId: string; quantity: Prisma.Decimal; kind: string; reason: string; actorId: string; referenceId: string; cost?: Prisma.Decimal }) {
   const current = await tx.ingredient.findUnique({ where: { id: data.ingredientId } });

@@ -4,21 +4,23 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { cents, decimal, money } from "@restaurant/contracts";
-import { api, dateTime, type Order, type User } from "@/lib/client";
+import { api, dateTime, type Order, type Run, type User } from "@/lib/client";
 import { CashShiftPanel } from "./cash-shift";
 import { FinancePanel } from "./finance-panel";
 import { AccountTools } from "./account-tools";
-import { PaymentForm, methodLabel } from "./payment-form";
+import { PaymentForm } from "./payment-form";
+import { methodLabel } from "./labels";
 import { EqualSplit } from "./equal-split";
+import { IssueDocument, type AccountDocument } from "./issue-document";
 import { Pagination, usePaged } from "@/components/pagination";
 
-type Run = (task: () => Promise<unknown>) => Promise<void>;
 type AccountDetail = {
   id: string; status: string; version: number; tableName: string;
   consumption: string; discount: string; discountReason: string; serviceCharge: string; tip: string;
   total: string; paid: string; due: string; taxRate: string; taxableBase: string; tax: string;
   requestedAt: string | null; openedAt: string;
   payments: { id: string; amount: string; method: string; reference: string; createdAt: string; refunded: string }[];
+  documents: AccountDocument[];
 };
 
 /** Comandas que suman a la cuenta: confirmadas y no anuladas. */
@@ -58,45 +60,48 @@ function summarize(orders: Order[]): Summary[] {
 export function CashDesk({ orders, user, run, busy, refresh = 0 }: { orders: Order[]; user: User; run: Run; busy: boolean; refresh?: number }) {
   const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
   const [query, setQuery] = useState("");
-  const [showSettled, setShowSettled] = useState(false);
+  const [view, setView] = useState<"due" | "paid">("due");
   const [selected, setSelected] = useState<string | null>(null);
 
+  const all = useMemo(() => summarize(orders).filter(a => a.status !== "CLOSED"), [orders]);
+  const isDue = (a: Summary) => a.due > 0 || a.status === "BILL_REQUESTED";
+  const dueCount = all.filter(isDue).length, paidCount = all.filter(a => !isDue(a) && a.total > 0).length;
   const accounts = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("es");
-    return summarize(orders)
-      .filter(a => a.status !== "CLOSED")
-      .filter(a => showSettled ? a.total > 0 : a.due > 0 || a.status === "BILL_REQUESTED")
+    return all
+      // La cuenta que se está atendiendo no desaparece al saldarla: caja sigue ahí para emitir el comprobante.
+      .filter(a => a.key === selected || (view === "due" ? isDue(a) : !isDue(a) && a.total > 0))
       .filter(a => !term || `mesa ${a.tableName} ${a.number}`.toLocaleLowerCase("es").includes(term))
       // Primero quien pidió la cuenta, luego por antigüedad.
       .sort((a, b) => Number(b.status === "BILL_REQUESTED") - Number(a.status === "BILL_REQUESTED") || a.since.localeCompare(b.since));
-  }, [orders, query, showSettled]);
+  }, [all, query, view, selected]);
 
   const paged = usePaged(accounts, 8);
   const current = accounts.find(a => a.key === selected) ?? accounts[0] ?? null;
-  const pendingTotal = accounts.filter(a => a.due > 0).reduce((sum, a) => sum + a.due, 0);
+  const pendingTotal = all.filter(a => a.due > 0).reduce((sum, a) => sum + a.due, 0);
 
   return (
     <div className="cash-desk">
-      <CashShiftPanel onShift={setShiftOpen} />
+      <CashShiftPanel onShift={setShiftOpen} refresh={refresh} />
 
       <div className="cash-layout">
         <section className="surface cash-list" aria-labelledby="cuentas-titulo">
           <div className="cash-list-head">
             <h2 id="cuentas-titulo">Cuentas por cobrar</h2>
-            <p>{(n => `${n} ${n === 1 ? "mesa" : "mesas"}`)(accounts.filter(a => a.due > 0).length)} · {money(decimal(pendingTotal))}</p>
+            <p>{(n => `${n} ${n === 1 ? "mesa" : "mesas"}`)(all.filter(a => a.due > 0).length)} · {money(decimal(pendingTotal))}</p>
           </div>
+          <fieldset className="choice-group" aria-label="Mostrar cuentas">
+            <label className="choice"><input type="radio" name="cash-view" checked={view === "due"} onChange={() => { setView("due"); setSelected(null); }} />Por cobrar ({dueCount})</label>
+            <label className="choice"><input type="radio" name="cash-view" checked={view === "paid"} onChange={() => { setView("paid"); setSelected(null); }} />Pagadas por cerrar ({paidCount})</label>
+          </fieldset>
           <label className="search-field">
             <Search aria-hidden />
             <span className="sr-only">Buscar por mesa o número de pedido</span>
             <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar mesa o pedido" />
           </label>
-          <label className="choice">
-            <input type="checkbox" checked={showSettled} onChange={e => setShowSettled(e.target.checked)} />
-            Mostrar también las cuentas pagadas sin cerrar
-          </label>
 
           {!accounts.length ? (
-            <p className="empty-state">{query ? `Ninguna mesa coincide con «${query}».` : "No hay cuentas por cobrar ahora."}</p>
+            <p className="empty-state">{query ? `Ninguna mesa coincide con «${query}».` : view === "due" ? "No hay cuentas por cobrar ahora." : "No hay cuentas pagadas esperando cierre."}</p>
           ) : (
             <>
             <ul className="cash-accounts">
@@ -121,11 +126,13 @@ export function CashDesk({ orders, user, run, busy, refresh = 0 }: { orders: Ord
         </section>
 
         {current
-          ? <AccountPanel key={current.key} summary={current} orders={orders} user={user} run={run} busy={busy} shiftOpen={shiftOpen} />
+          // Al cobrar o emitir, la cuenta queda fijada en pantalla aunque deje de estar «por cobrar».
+          ? <AccountPanel key={current.key} summary={current} orders={orders} user={user} busy={busy} shiftOpen={shiftOpen}
+              run={(task, success) => { setSelected(current.key); return run(task, success); }} />
           : <section className="surface cash-detail"><p className="empty-state">Elige una cuenta para ver su detalle y cobrar.</p></section>}
       </div>
 
-      <FinancePanel user={user} refresh={refresh} onMutate={() => void run(async () => {})} />
+      <FinancePanel user={user} refresh={refresh} onMutate={() => void run(async () => {}, false)} />
     </div>
   );
 }
@@ -148,7 +155,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
   const billable = summary.orders.filter(o => BILLABLE.includes(o.status));
   const lines = billable.flatMap(o => o.items).filter(i => !["CANCELLED", "REJECTED"].includes(i.status));
   const payTarget = billable[0] ?? summary.orders[0];
-  const due = detail ? Number(detail.due) : summary.due / 100;
+  const dueCents = detail ? cents(detail.due) : summary.due;
   const taxPercent = detail ? Math.round(Number(detail.taxRate) * 1000) / 10 : null;
 
   return (
@@ -220,12 +227,16 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         )}
       </div>
 
-      {["ADMIN", "CASHIER"].includes(user.role) && due > 0.004 && billable.length > 0 && (
+      {detail && summary.attentionId && ["ADMIN", "CASHIER"].includes(user.role) && cents(detail.due) === 0 && cents(detail.total) > 0 && (
+        <IssueDocument accountId={summary.attentionId} amountCents={cents(detail.total) - cents(detail.tip)} documents={detail.documents} run={run} busy={busy} />
+      )}
+
+      {["ADMIN", "CASHIER"].includes(user.role) && dueCents > 0 && billable.length > 0 && (
         shiftOpen === false
           ? <p className="info-banner">Abre tu turno de caja (arriba) para registrar cobros.</p>
           : <>
-              <EqualSplit dueCents={Math.round(due * 100)} onPick={amount => setPreset({ amount, nonce: Date.now() })} />
-              <PaymentForm orderId={payTarget.id} due={due} run={run} busy={busy} inline preset={preset} />
+              <EqualSplit dueCents={dueCents} onPick={amount => setPreset({ amount, nonce: Date.now() })} />
+              <PaymentForm orderId={payTarget.id} dueCents={dueCents} run={run} busy={busy} inline preset={preset} />
             </>
       )}
 

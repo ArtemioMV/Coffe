@@ -9,6 +9,7 @@ type Run = (task: () => Promise<unknown>) => Promise<void>;
 type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string; deadline: { dueDate: string; overdue: boolean; businessDaysLeft: number; calendarMissing: boolean } };
 
 const claimStatus: Record<string, string> = { RECIBIDO: "Por responder", RESPONDIDO: "Respondida" };
+const emptyFeedback = { claims: [], suggestions: [], ratings: [] };
 /** AAAA-MM-DD → DD/MM/AAAA (el vencimiento ya viene calculado en hora de Lima). */
 const day = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -17,25 +18,37 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
     claims: Claim[];
     suggestions: { id: string; message: string; contact: string; status: string }[];
     ratings: { id: string; score: number; comment: string }[];
-  }>({ claims: [], suggestions: [], ratings: [] });
+  } | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Claim | null>(null);
 
   useEffect(() => {
-    api<typeof data>("feedback").then(setData).catch(e => setError(e.message));
+    const controller = new AbortController();
+    api<NonNullable<typeof data>>("feedback", { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        setData(result);
+        setError("");
+      })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
   }, [refresh]);
 
-  const claims = usePaged(data.claims, 8);
-  const suggestions = usePaged(data.suggestions, 6);
-  const ratings = usePaged(data.ratings, 6);
+  const inbox = data ?? emptyFeedback;
+  const claims = usePaged(inbox.claims, 8);
+  const suggestions = usePaged(inbox.suggestions, 6);
+  const ratings = usePaged(inbox.ratings, 6);
+
+  if (!data) return error ? <p role="alert" className="error-banner">{error}</p> : <p role="status">Cargando la bandeja…</p>;
 
   return (
     <>
-      {error && <p className="error-banner">{error}</p>}
-      <section className="surface table-scroll" aria-labelledby="libro-titulo">
+      {error && <p role="alert" className="error-banner">{error}</p>}
+      <section className="surface" aria-labelledby="libro-titulo">
         <div className="table-head"><h2 id="libro-titulo">Libro de Reclamaciones</h2></div>
+        <div className="table-scroll" role="region" aria-label="Hojas de reclamación" tabIndex={0}>
         <table>
-          <thead><tr><th>Hoja</th><th>Tipo</th><th>Consumidor</th><th>Fecha</th><th>Vence</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th>Hoja</th><th>Tipo</th><th>Consumidor</th><th>Fecha</th><th>Vence</th><th>Estado</th><th aria-label="Acciones" /></tr></thead>
           <tbody>
             {claims.pageItems.map(c => (
               <tr key={c.id}>
@@ -54,6 +67,7 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
             {!claims.total && <tr><td colSpan={7}>No hay hojas registradas.</td></tr>}
           </tbody>
         </table>
+        </div>
         <Pagination {...claims} onPage={claims.setPage} label="hojas" />
       </section>
 
@@ -97,7 +111,7 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
             {suggestions.pageItems.map(s => (
               <li key={s.id}>
                 <p className="preserve-text">{s.message}</p>
-                <small>{s.contact || "Anónima"}</small>
+                <small className="preserve-text">{s.contact || "Anónima"}</small>
               </li>
             ))}
           </ul>

@@ -42,6 +42,7 @@ Listo sin acuse: recordar a 60 s y escalar al encargado a 120 s. Un aviso por um
 
 - Bandeja persistente con tarjeta: mesa, pedido, estación, tiempo transcurrido, responsable y acción («Voy a recoger»). El toast complementa, nunca sustituye.
 - Botón «Activar sonido» al iniciar turno (los navegadores bloquean audio sin interacción) con prueba audible; sonidos distintos para nuevo/listo; repetición limitada; coordinar pestañas (BroadcastChannel) para no duplicar.
+- Implementado en `apps/web/src/lib/notice-sound.ts` (no crear otro): campanas con Web Audio y compresor, tres tonos (`chimeKind(título)`: «new», «ready» para listo, «alert» para sigue listo / solicita / reclamación / vence / stock bajo / rechazo / fallo), vibración en celular, preferencia en `localStorage` («panel-sound»), desbloqueo con el primer toque o tecla y `playNoticeOnce(id, título)`, que con `navigator.locks` suena una sola vez aunque haya varias pestañas. Todo aviso nuevo de cualquier módulo llega por el SSE del panel y suena en cualquier pestaña. Si agregas un aviso urgente, revisa que su título encaje en `chimeKind` (prueba `tests/unit/notice-sound.test.ts`).
 - `aria-live="polite"` para avisos; color/sonido siempre acompañados de texto. Notificaciones del SO con contenido mínimo, sin datos de reclamantes, teléfonos ni direcciones.
 
 ## Verificación

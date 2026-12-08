@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2, X } from "lucide-react";
+import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2, Menu, X } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, mutation, sessionExpired, SESSION_EVENT, User, Order, Table, Notice } from "@/lib/client";
+import { playChime, playNoticeOnce, saveSoundPreference, soundPreference, unlockSound } from "@/lib/notice-sound";
+import { useRun } from "@/lib/use-run";
 import { brandAssets } from "@/lib/brand";
 import { PanelNotices } from "@/modules/notificaciones/panel-notices";
 import { TablesView } from "@/modules/mesas/tables-view";
@@ -22,6 +24,7 @@ import { UsersView } from "@/modules/identidad/users-view";
 import { ReportsView } from "@/modules/reportes/overview";
 import { ProfileView } from "@/modules/identidad/profile-view";
 import { SkeletonCards } from "@/components/skeleton";
+import { dismissAllToasts, toast, Toaster } from "@/components/toast";
 
 const tabLabels: Record<string, string> = {
   cash: "Caja",
@@ -78,24 +81,26 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
   const [connection, setConnection] = useState("Conectando…");
   const [dataStatus, setDataStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [dataRevision, setDataRevision] = useState(0);
   const [lastSync, setLastSync] = useState("");
-  const [liveToast, setLiveToast] = useState<Notice | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [sound, setSound] = useState(false);
   const soundRef = useRef(false);
+  // Celular y tableta: el menú del panel se pliega tras el botón hamburguesa (antes era una tira de pestañas con scroll lateral).
+  const [navOpen, setNavOpen] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
     setCanFullscreen(Boolean(document.fullscreenEnabled));
-    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onChange = () => setIsFullscreen(document.fullscreenElement === workspace.current && workspace.current !== null);
     document.addEventListener("fullscreenchange", onChange);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowNotices(false);
-        setLiveToast(null);
+        setNavOpen(false);
+        dismissAllToasts();
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -117,15 +122,26 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
   }, []);
 
   async function toggleFullscreen() {
+    const panel = workspace.current;
+    if (!panel) return;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
+      if (document.fullscreenElement === panel) await document.exitFullscreen();
+      else await panel.requestFullscreen();
     } catch {
-      // El navegador puede rechazar pantalla completa fuera de un gesto válido.
+      setError("El navegador no pudo cambiar el modo de pantalla completa.");
     }
   }
-  soundRef.current = sound;
-  const audio = useRef<AudioContext | null>(null);
+  useEffect(() => { soundRef.current = sound; }, [sound]);
+  // La campana recuerda si estaba activa. El navegador exige un clic o una tecla antes de sonar:
+  // el audio se reanuda con la primera interacción en la página.
+  useEffect(() => {
+    if (!soundPreference()) return;
+    setSound(true);
+    const unlock = () => void unlockSound();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => { window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  }, []);
   const known = useRef(new Set<string>());
   const latestLoad = useRef(0);
 
@@ -161,6 +177,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
         }).catch(() => {});
       }
       setDataStatus("ready");
+      setDataRevision(request);
       setLastSync(new Date().toLocaleTimeString("es-PE", { timeZone: "America/Lima", hour: "2-digit", minute: "2-digit", second: "2-digit" }));
     } catch (e) {
       if (request !== latestLoad.current) return;
@@ -168,6 +185,10 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
       else setDataStatus("unavailable");
     }
   }, [user, fail]);
+
+  // Acciones del panel: al terminar bien recargan los datos y avisan; los hijos reciben `run` (ver lib/use-run.ts).
+  const afterAction = useCallback(async () => { setError(""); setRefresh(v => v + 1); await load(); }, [load]);
+  const { run, busy } = useRun(afterAction, fail);
 
   useEffect(() => {
     if (initialUser !== undefined) return;
@@ -186,40 +207,26 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
     if (!user) return;
     let active = true;
     let stream: EventSource | undefined;
-    void api<{ notifications: Notice[] }>("notifications")
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => void api<{ notifications: Notice[] }>("notifications")
       .then(r => {
         if (!active) return;
         r.notifications.forEach(n => known.current.add(n.id));
         setNotices(r.notifications);
         const after = Math.max(0, ...r.notifications.map(n => n.sequence));
         stream = new EventSource(`/api/v1/events?after=${after}`);
-        stream.onopen = () => setConnection("En línea");
+        stream.onopen = () => {
+          setConnection("En línea");
+          void load();
+        };
         stream.onerror = () => setConnection("Reconectando · consulta de respaldo activa");
         stream.onmessage = message => {
           const notice = JSON.parse(message.data) as Notice;
           if (!known.current.has(notice.id)) {
             known.current.add(notice.id);
-            setLiveToast(notice);
-            if (toastTimer.current) clearTimeout(toastTimer.current);
-            toastTimer.current = setTimeout(() => setLiveToast(null), 4500);
-            if (soundRef.current && audio.current) {
-              const play = () => {
-                const key = `notice-sound:${notice.id}`;
-                if (localStorage.getItem(key)) return;
-                localStorage.setItem(key, "played");
-                const context = audio.current!;
-                const oscillator = context.createOscillator();
-                const gain = context.createGain();
-                oscillator.frequency.value = notice.title.includes("listo") ? 880 : 620;
-                gain.gain.value = 0.08;
-                oscillator.connect(gain);
-                gain.connect(context.destination);
-                oscillator.start();
-                oscillator.stop(context.currentTime + 0.22);
-              };
-              if (navigator.locks) void navigator.locks.request("restaurant-audio", play);
-              else play();
-            }
+            // Mismo canal que los avisos de resultado: antes eran dos cajas en la misma esquina y se tapaban.
+            toast(notice.title, "notice", notice.body || undefined);
+            if (soundRef.current) playNoticeOnce(notice.id, notice.title);
           }
           void load();
         };
@@ -227,14 +234,19 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
       .catch(e => {
         if (!active) return;
         if (sessionExpired(e)) fail(e);
-        else setConnection("Consulta periódica");
+        else {
+          setConnection("Reconectando · consulta de respaldo activa");
+          retry = setTimeout(connect, 3000);
+        }
       });
+    connect();
     const timer = setInterval(() => {
       void load();
     }, 15000);
     return () => {
       active = false;
       stream?.close();
+      clearTimeout(retry);
       clearInterval(timer);
     };
   }, [user, load, fail]);
@@ -242,24 +254,10 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
   function enter(next: User) {
     setUser(next);
     setDataStatus("loading");
+    setLastSync("");
     setError("");
     window.dispatchEvent(new Event(SESSION_EVENT));
   }
-
-  const run = async (task?: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await task?.();
-      setRefresh(v => v + 1);
-      await load();
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (!booted)
     return (
@@ -288,14 +286,16 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
   // Un aviso ya resuelto (p. ej. «por confirmar» después de confirmar) no cuenta como pendiente.
   const unread = notices.filter(n => !n.readAt && !n.acknowledgedAt).length;
 
-  async function activateSound() {
-    audio.current ??= new AudioContext();
-    await audio.current.resume();
-    setSound(v => !v);
+  /** Al activar suena una muestra: así se comprueba el volumen del equipo antes de que llegue un aviso real. */
+  async function toggleSound() {
+    const next = !sound;
+    if (next && await unlockSound()) playChime("new");
+    saveSoundPreference(next);
+    setSound(next);
   }
 
   return (
-    <div className="workspace">
+    <div className="workspace" ref={workspace}>
       <aside className="workspace-nav">
         <div className="workspace-brand">
           <Image src={brandAssets.symbol.src} width={48} height={48} alt="" />
@@ -306,14 +306,21 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
         </div>
         <p className="workspace-user-name">{user.name}</p>
 
-        <nav aria-label="Panel">
+        <button type="button" className="button button-outline workspace-menu-toggle" aria-expanded={navOpen} aria-controls="panel-nav" onClick={() => setNavOpen(v => !v)}>
+          {navOpen ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
+          <span className="sr-only">{navOpen ? "Cerrar menú del panel" : "Abrir menú del panel"}: </span>
+          {user.role === "CUSTOMER" && activeTab === "orders" ? "Mis pedidos" : tabLabels[activeTab]}
+        </button>
+
+        <nav id="panel-nav" aria-label="Panel" className={navOpen ? "is-open" : undefined}>
           {tabs.map(t => {
             const Icon = icons[t as keyof typeof icons];
             return (
               <button
                 key={t}
-                onClick={() => setTab(t)}
+                onClick={() => { setTab(t); setNavOpen(false); }}
                 className={activeTab === t ? "active" : ""}
+                aria-current={activeTab === t ? "page" : undefined}
               >
                 <Icon size={19} aria-hidden />
                 {user.role === "CUSTOMER" && t === "orders" ? "Mis pedidos" : tabLabels[t]}
@@ -334,7 +341,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
               await mutation("auth/logout", {});
               setUser(null);
               window.dispatchEvent(new Event(SESSION_EVENT));
-            })
+            }, false)
           }
         >
           <LogOut size={16} /> Cerrar sesión
@@ -368,7 +375,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
             <Button
               variant="outline"
               className="icon-button"
-              onClick={() => void activateSound()}
+              onClick={() => void toggleSound()}
               aria-pressed={sound}
               aria-label={sound ? "Silenciar avisos" : "Activar sonido de avisos"}
               title={sound ? "Sonido activo: pulsa para silenciar" : "Sonido apagado: pulsa para activar"}
@@ -416,12 +423,12 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
           onClose={() => setShowNotices(false)}
           notices={notices}
           busy={busy}
-          onRead={id => void run(() => mutation(`notifications/${id}`, {}, "PATCH"))}
+          onRead={id => void run(() => mutation(`notifications/${id}`, {}, "PATCH"), false)}
         />
 
         <div key={activeTab} className="workspace-stage">
         {activeTab === "cash" && dataStatus === "loading" && <SkeletonCards count={3} label="Cargando caja…" />}
-        {activeTab === "cash" && dataStatus === "ready" && <CashDesk orders={orders} user={user} run={run} busy={busy} refresh={refresh} />}
+        {activeTab === "cash" && lastSync && <CashDesk orders={orders} user={user} run={run} busy={busy} refresh={dataRevision} />}
         {activeTab === "orders" && dataStatus === "loading" && <SkeletonCards count={4} label="Cargando pedidos…" />}
         {activeTab === "orders" && dataStatus === "ready" && <OrdersView orders={orders} tables={tables} user={user} run={run} busy={busy} />}
         {activeTab === "tables" && (
@@ -437,11 +444,11 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
         )}
         {activeTab === "catalog" && <CatalogView run={run} refresh={refresh} busy={busy} />}
         {activeTab === "inventory" && <InventoryView run={run} refresh={refresh} busy={busy} user={user} />}
-        {activeTab === "feedback" && <FeedbackView run={run} refresh={refresh} busy={busy} />}
+        {activeTab === "feedback" && <FeedbackView run={run} refresh={dataRevision} busy={busy} />}
         {activeTab === "social" && user.role === "ADMIN" && <AdminSocial run={run} busy={busy} onError={fail} />}
         {activeTab === "users" && <UsersView run={run} refresh={refresh} busy={busy} user={user} />}
         {activeTab === "reports" && <><ReportsView refresh={refresh} /><AdvancedReports refresh={refresh} /></>}
-        {activeTab === "operations" && <OperationsPanel user={user} />}
+        {activeTab === "operations" && <OperationsPanel user={user} reload={refresh} />}
         {activeTab === "profile" && (
           <ProfileView
             user={user}
@@ -452,17 +459,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
           />
         )}
         </div>
-        {liveToast && (
-          <div className="sync-toast" role="status" aria-live="polite">
-            <div className="sync-toast-body">
-              <strong>{liveToast.title}</strong>
-              {liveToast.body && <p>{liveToast.body}</p>}
-            </div>
-            <button type="button" className="sync-toast-close" aria-label="Cerrar aviso" onClick={() => setLiveToast(null)}>
-              <X size={15} aria-hidden />
-            </button>
-          </div>
-        )}
+        <Toaster />
       </div>
     </div>
   );

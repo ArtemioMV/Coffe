@@ -180,7 +180,8 @@ export async function changeOrder(id: string, action: string, version: number, r
     await tx.auditLog.create({ data: { actorId: actor.id, action: `order.${action}`, resource: id } });
     // Confirmar o rechazar resuelve la solicitud «por confirmar»: ese aviso se cierra antes de crear los nuevos (la comanda de cocina queda abierta).
     if (["confirm", "reject"].includes(action)) await tx.notification.updateMany({ where: { orderId: id, acknowledgedAt: null }, data: { acknowledgedAt: new Date() } });
-    const recipients = (action === "confirm" ? await staffIds(tx, ["ADMIN", "KITCHEN"]) : [order.attention?.waiterId, ...await staffIds(tx, ["ADMIN"])])
+    const staff = await staffIds(tx, action === "reject" ? ["ADMIN"] : ["ADMIN", "KITCHEN"]);
+    const recipients = [action === "confirm" ? null : order.attention?.waiterId, ...staff]
       .filter((v): v is string => !!v && v !== actor.id); // nadie recibe aviso de su propia acción
     if (order.customerId) recipients.push(order.customerId);
     const title = action === "ready" ? `Mesa ${order.attention?.table.name}: pedido ${orderLabel(order)} listo` : `Pedido ${orderLabel(order)}: ${action === "confirm" ? "comanda nueva" : status.toLowerCase()}`;

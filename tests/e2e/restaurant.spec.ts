@@ -79,7 +79,8 @@ test("QR, aprobación del mozo, cocina, ticket, pago y cierre", async ({ page, b
   await cashierPage.goto(`/panel?vista=tables&mesa=${table.id}`);
   await cashierPage.getByRole("button", { name: "Cerrar atención", exact: true }).click();
   // Historial en ventana flotante (antes acordeón «Últimas atenciones cerradas»).
-  await cashierPage.getByRole("button", { name: "Historial de la mesa", exact: true }).click();
+  await cashierPage.getByRole("button", { name: `Acciones de la mesa ${table.name}`, exact: true }).click();
+  await cashierPage.getByRole("menuitem", { name: "Historial de la mesa", exact: true }).click();
   await expect(cashierPage.getByRole("dialog").locator("li").first()).toContainText("Mozo");
   await cashierPage.context().close();
   expect((await kitchenOrders()).some(o => o.id === orderId)).toBe(false);

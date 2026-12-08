@@ -2,9 +2,9 @@ import { db } from "@restaurant/database";
 import { readiness } from "@/lib/readiness";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 export async function diagnostics(actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, ["ADMIN", "SUPERVISOR"]);
   const [state, pending, events, alerts] = await Promise.all([
     readiness(), db.outboxEvent.count({ where: { processedAt: null } }), db.outboxEvent.findMany({ where: { processedAt: null }, orderBy: { createdAt: "asc" }, take: 100, select: { id: true, type: true, attempts: true, createdAt: true, leasedUntil: true, lastError: true } }), db.operationalAlert.findMany({ where: { resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 100 })
   ]);

@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { money, statusLabels } from "@restaurant/contracts";
 import { api } from "@/lib/client";
 import type { Ingredient } from "@/modules/inventario/types";
+import { SkeletonLines } from "@/components/skeleton";
+import { methodLabel } from "@/modules/caja/labels";
 
 export function ReportsView({ refresh }: { refresh: number }) {
   const [data, setData] = useState<{
@@ -15,12 +17,13 @@ export function ReportsView({ refresh }: { refresh: number }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<NonNullable<typeof data>>("reports").then(setData).catch(e => setError(e.message));
+    api<NonNullable<typeof data>>("reports").then(r => { setData(r); setError(""); }).catch(e => setError(e.message));
   }, [refresh]);
 
   return (
     <>
       {error && <p role="alert" className="error-banner">{error}</p>}
+      {!data && !error && <SkeletonLines lines={3} label="Cargando reportes…" />}
       {data && (
         <>
           <div className="stat-grid">
@@ -47,16 +50,16 @@ export function ReportsView({ refresh }: { refresh: number }) {
                 <thead>
                   <tr>
                     <th>Método</th>
-                    <th>Operaciones</th>
-                    <th>Importe cobrado</th>
+                    <th className="numeric">Operaciones</th>
+                    <th className="numeric">Importe cobrado</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.byMethod.map(m => (
                     <tr key={m.method}>
-                      <td><strong>{m.method}</strong></td>
-                      <td>{m.count}</td>
-                      <td>{money(m.total)}</td>
+                      <td><strong>{methodLabel(m.method)}</strong></td>
+                      <td className="numeric">{m.count}</td>
+                      <td className="numeric">{money(m.total)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -70,8 +73,8 @@ export function ReportsView({ refresh }: { refresh: number }) {
               <thead>
                 <tr>
                   <th>Estado</th>
-                  <th>Cantidad</th>
-                  <th>Total de pedidos</th>
+                  <th className="numeric">Cantidad</th>
+                  <th className="numeric">Total de pedidos</th>
                 </tr>
               </thead>
               <tbody>
@@ -82,10 +85,11 @@ export function ReportsView({ refresh }: { refresh: number }) {
                         {statusLabels[o.status]}
                       </span>
                     </td>
-                    <td><strong>{o._count}</strong></td>
-                    <td>{money(o._sum.total || 0)}</td>
+                    <td className="numeric"><strong>{o._count}</strong></td>
+                    <td className="numeric">{money(o._sum.total || 0)}</td>
                   </tr>
                 ))}
+                {!data.orders.length && <tr><td colSpan={3}>Todavía no hay pedidos registrados.</td></tr>}
               </tbody>
             </table>
             <p className="small-note">

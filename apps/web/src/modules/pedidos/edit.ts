@@ -3,12 +3,12 @@ import { cents, decimal, orderInput } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
 import { orderInclude, orderView } from "@/modules/pedidos/order-model";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { quoteItems } from "@/modules/catalogo/quote";
 
 export async function editPendingOrder(id: string, input: unknown, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "Solo el mozo puede revisar la solicitud");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER"], "Solo el mozo puede revisar la solicitud");
   const data = z.object({ version: z.number().int().min(0), items: orderInput.shape.items, notes: orderInput.shape.notes }).parse(input);
   return serial(async tx => {
     const order = await tx.order.findUnique({ where: { id }, include: orderInclude });

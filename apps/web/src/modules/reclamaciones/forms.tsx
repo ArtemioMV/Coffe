@@ -103,26 +103,34 @@ type Receipt = {
   provider: Provider;
 };
 
-export function ClaimForm() {
-  const [provider, setProvider] = useState<Provider | null>(null);
+export function ClaimForm({ initialProvider = null }: { initialProvider?: Provider | null }) {
+  const [provider, setProvider] = useState<Provider | null>(initialProvider);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState("");
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
-    api<Provider>("business").then(setProvider).catch(e => setError(e.message));
+    if (!initialProvider) api<Provider>("business").then(setProvider).catch(e => setError(e.message));
     const hash = location.hash.slice(1).split("/");
     if (hash.length === 2) void loadReceipt(hash[0], hash[1]);
   }, []);
 
   async function loadReceipt(id: string, access: string) {
+    setError("");
+    setChecking(true);
     setLink(`${location.origin}/libro-de-reclamaciones#${id}/${access}`);
     try {
       setReceipt(await api<Receipt>(`claims/${id}`, { headers: { Authorization: `Bearer ${access}` } }));
     } catch (e) {
       setError((e as Error).message);
-    }
+    } finally { setChecking(false); }
+  }
+
+  function refreshReceipt() {
+    const [id, access] = location.hash.slice(1).split("/");
+    if (id && access) void loadReceipt(id, access);
   }
 
   const configured = provider?.name && /^\d{11}$/.test(provider.ruc) && provider.address;
@@ -198,9 +206,14 @@ export function ClaimForm() {
           )}
 
           <div className="print-controls" style={{ marginTop: "2rem", paddingTop: "1.5rem" }}>
-            <Button onClick={() => window.print()} className="button-primary">
-              <Printer size={16} /> Imprimir / guardar constancia en PDF
-            </Button>
+            <div className="order-actions">
+              <Button onClick={() => window.print()} className="button-primary">
+                <Printer size={16} /> Imprimir / guardar constancia en PDF
+              </Button>
+              <Button variant="outline" onClick={refreshReceipt} disabled={checking}>
+                {checking ? "Actualizando…" : "Actualizar estado"}
+              </Button>
+            </div>
             <label style={{ marginTop: "1.2rem" }}>
               Enlace privado de seguimiento
               <input readOnly value={link} onFocus={e => e.target.select()} />

@@ -21,10 +21,9 @@ Si la base es nueva, crea la primera cuenta de administración desde una termina
 | nginx | Única entrada: proxy, límites, avisos en vivo (SSE) | Sí, solo este: `127.0.0.1:8080` |
 | web | Next.js (página y API) | No |
 | worker | Correos y recordatorios | No |
-| migrate | Aplica migraciones al arrancar y termina | No |
+| migrate | Aplica migraciones al arrancar y termina; `stack:up` lo retira al acabar | No |
 | postgres | Base de datos | No |
-| redis-cache | Caché de carta y límites de intentos | No |
-| redis-queue | Cola del worker | No |
+| redis | Cola del worker (persistente) y caché de carta/límites (claves con vencimiento) | No |
 
 Redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida a Internet: web, worker, PostgreSQL, Redis) y `salida` (web y worker hacia SMTP/Google).
 

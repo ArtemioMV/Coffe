@@ -68,6 +68,29 @@ Público: más textura y fotografía. Paneles: misma paleta, menos ornamento. Pr
 - Diseñar estados: carga, vacío, error, agotado, sesión vencida, permiso denegado, desconexión y datos desactualizados.
 - Checkout no muestra éxito antes de la confirmación del servidor. Cocina muestra última sincronización y pendientes aunque desaparezca el toast.
 
+## Componentes del panel (usar siempre estos, no reinventar)
+
+| Necesidad | Componente | Regla |
+|---|---|---|
+| Acciones de una fila, tarjeta o mesa | `ActionMenu` (`components/action-menu.tsx`) | A la vista solo la acción principal (Abrir atención, Tomar pedido, Liberar mesa, Registrar cobro); el resto en «⋮». Etiqueta `Acciones de <nombre>`. Las destructivas llevan `danger: true` (van al final, en rojo, separadas). |
+| Resultado de guardar, crear, borrar | `toast()` (`components/toast.tsx`) | Todo `run(tarea, "Mensaje.")` del panel ya avisa; nombra lo creado («Categoría «Postres» creada.»). `false` solo si la propia pantalla ya muestra el cambio. Éxito 4 s; errores 9 s, con `role="alert"`. Se ve encima de las ventanas modales. |
+| Acción que borra, desactiva o invalida | `ConfirmDialog` | Título en pregunta, consecuencia en una frase, botón con el verbo («Desactivar mesa»), «Cancelar» al lado. |
+| Motivo obligatorio (rechazar, anular, cancelar) | `ReasonDialog` | 5–300 caracteres. Nunca `prompt()` ni `confirm()` del navegador. |
+| Desplegables | `Select` (`components/select.tsx`) o `<select>` | Mismo alto `--control-height`. En Chrome/Edge la lista abierta toma el estilo del panel (`appearance: base-select`, en `styles/controles.css`). |
+| Lista de registros editables | `EntityList` o tabla + `ActionMenu` | Con `usePaged` + `Pagination`, estado de carga («Cargando…») y estado vacío con texto. |
+| Bloque de una sección (Gestión) | `Block` (`modules/operacion/block.tsx`) | Título + botón que abre `PanelButton` con el formulario + lista. Nunca formularios sueltos uno tras otro. |
+| Avisos en vivo (SSE) | `toast(título, "notice", detalle)` | Un solo sistema de avisos: no crear otro flotante. Errores de acciones solo con `toast`; el banner `error-banner` queda para fallos de carga. |
+| Navegación del panel en celular | Botón hamburguesa `.workspace-menu-toggle` | ≤ 820 px muestra la sección actual y abre `#panel-nav`; se cierra al elegir y con Esc. |
+
+Lista de control antes de entregar una pantalla del panel:
+- Cada acción tiene respuesta visible (aviso, cambio en la lista o error); nada «no hace nada».
+- Errores del servidor en lenguaje del local, junto al campo o en aviso de error; el formulario conserva lo escrito.
+- Botones deshabilitados solo mientras la solicitud está en curso (`busy`).
+- Menús y ventanas usables con teclado: Enter abre, flechas recorren, Esc cierra y el foco vuelve al botón que los abrió.
+- Cambiar rol, desactivar cuentas o renovar QR nunca ocurre con un solo clic: siempre ventana con confirmación.
+- Cifras en tablas a la derecha (`td.numeric`).
+- Sin saltos de diseño: lo que está arriba de la página no llega por streaming con `fallback={null}` ni se pide desde el navegador si puede venir del servidor; los textos que rotan reservan la altura del más largo. Sin `location.reload()`: reintentar solo los datos.
+
 ## Lenguaje
 
 Español de Perú, cercano y claro, en minúscula de oración («Agregar al pedido»). Moneda `S/ 12.50` con `money()`. Fechas en `America/Lima`. Términos del local: mesa, mozo/mesero, comanda, carta.

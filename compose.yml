@@ -60,24 +60,13 @@ services:
       timeout: 3s
       retries: 30
 
-  # Caché de carta y límites de intentos: puede perder datos (expulsión LRU).
-  redis-cache:
+  # Un solo Redis para la cola del worker (persistente, AOF, sin expulsión) y la caché de la web.
+  # Es seguro compartirlo: todas las claves de caché llevan vencimiento (carta 60 s, límites de intentos 60 s),
+  # así que nunca se acumulan, y la cola no corre el riesgo de que una política LRU le borre trabajos.
+  # Conserva el volumen de la antigua «redis-queue» (mismos datos de la cola).
+  redis:
     <<: *hardening
-    mem_limit: 192m
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
-    networks: [datos]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
-
-  # Cola del worker: persistente y sin expulsión.
-  redis-queue:
-    <<: *hardening
-    mem_limit: 256m
+    mem_limit: 320m
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
@@ -134,10 +123,12 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: *app-database-url
-      REDIS_CACHE_URL: redis://redis-cache:6379
-      REDIS_QUEUE_URL: redis://redis-queue:6379
+      REDIS_CACHE_URL: redis://redis:6379
+      REDIS_QUEUE_URL: redis://redis:6379
       # Debe coincidir con la dirección que escribe el navegador (Nginx), o los formularios se rechazan.
       APP_ORIGIN: ${STACK_ORIGIN:-http://localhost:8080}
+      SEO_INDEX_ENABLED: ${SEO_INDEX_ENABLED:-false}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
       TRUST_PROXY: "true"
       AUTH_SECRET: ${AUTH_SECRET:?Ejecuta npm run env:setup}
       SESSION_HOURS: ${SESSION_HOURS:-12}
@@ -147,6 +138,10 @@ services:
       BUSINESS_ADDRESS: ${BUSINESS_ADDRESS:-}
       GOOGLE_PLACES_PLACE_ID: ${GOOGLE_PLACES_PLACE_ID:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      # Consulta de DNI y RUC: la hace la web (servidor), así que sí recibe el token; nunca llega al navegador.
+      DOCUMENT_LOOKUP_PROVIDER: ${DOCUMENT_LOOKUP_PROVIDER:-}
+      DOCUMENT_LOOKUP_TOKEN: ${DOCUMENT_LOOKUP_TOKEN:-}
+      DOCUMENT_LOOKUP_URL: ${DOCUMENT_LOOKUP_URL:-}
       # La web solo necesita saber si cada integración está configurada: recibe «configurado» en lugar del token,
       # que solo llega al worker (quien envía). Lo mismo con las claves SUNAT.
       INVOICE_ENDPOINT: ${INVOICE_ENDPOINT:-}
@@ -159,7 +154,7 @@ services:
     networks: [borde, datos, salida]
     depends_on:
       migrate: { condition: service_completed_successfully }
-      redis-cache: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
   worker:
     <<: *node-hardening
@@ -170,7 +165,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: *app-database-url
-      REDIS_QUEUE_URL: redis://redis-queue:6379
+      REDIS_QUEUE_URL: redis://redis:6379
       APP_ORIGIN: ${STACK_ORIGIN:-http://localhost:8080}
       AUTH_SECRET: ${AUTH_SECRET:?Ejecuta npm run env:setup}
       CLAIMS_EMAIL: ${CLAIMS_EMAIL:-}
@@ -201,7 +196,7 @@ services:
     networks: [datos, salida]
     depends_on:
       migrate: { condition: service_completed_successfully }
-      redis-queue: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
   nginx:
     <<: *hardening

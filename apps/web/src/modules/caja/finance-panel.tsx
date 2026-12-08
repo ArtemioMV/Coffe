@@ -1,49 +1,52 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@restaurant/ui";
 import { money } from "@restaurant/contracts";
-import { api, mutation, type User } from "@/lib/client";
-import { PanelButton } from "@/components/side-panel";
+import { api, dateTime, mutation, type User } from "@/lib/client";
+import { useRun } from "@/lib/use-run";
+import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
-import { methodLabel } from "./payment-form";
+import { ActionMenu } from "@/components/action-menu";
+import { Select } from "@/components/select";
+import { documentStatusLabel, documentTypeLabel, methodLabel } from "./labels";
+import { ClosedAccountDocument } from "./closed-account-document";
 
+type Doc = { id: string; series: string; number: number; type: string; status: string; environment: string; total: string; createdAt: string; providerReference: string | null; cdrDescription?: string | null; hasXml?: boolean; hasCdr?: boolean; annulled?: boolean; error: string | null };
 type Data = {
-  accounts: { id: string; tableName: string; status: string }[];
+  accounts: { id: string; tableName: string; status: string; openedAt: string }[];
   series: { id: string; type: string; series: string }[];
-  documents: { id: string; series: string; number: number; type: string; status: string; environment: string; providerReference: string | null; cdrDescription?: string | null; hasXml?: boolean; hasCdr?: boolean; annulled?: boolean; error: string | null }[];
-  payments: { id: string; amount: string; method: string; order: { number: number }; refunds: { amount: string }[] }[];
+  documents: Doc[];
+  payments: { id: string; amount: string; method: string; createdAt: string; order: { number: number; tableName: string }; refunds: { amount: string }[] }[];
   integrations: { fiscal: boolean; sunatDirect?: boolean; sunatEnv?: string; printing: boolean };
 };
-const docStatus: Record<string, string> = { ISSUED: "Aceptado por SUNAT", PENDING: "Por enviar", UNKNOWN: "Por confirmar con SUNAT", REVIEW: "Revisar", FAILED: "Falló (corregir y reintentar)", REJECTED: "Rechazado", INTERNAL: "Interno" };
-const docType: Record<string, string> = { TICKET: "Ticket", BOLETA: "Boleta", FACTURA: "Factura", NOTA_CREDITO: "Nota de crédito" };
 
-/** Documentos de venta y reembolsos: lista paginada; emitir y reembolsar en paneles laterales. */
+/**
+ * Documentos de venta y reembolsos del día a día. Emitir el comprobante de una cuenta recién cobrada se hace desde su
+ * detalle en caja; aquí quedan las cuentas ya cerradas, la lista de documentos y los reembolsos.
+ * Resultado y errores van al aviso (toast): un mensaje dentro de la sección quedaba tapado por el panel abierto.
+ */
 export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refresh?: number; onMutate?: () => void }) {
+  const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [annulling, setAnnulling] = useState<Doc | null>(null);
   const keys = useRef<Record<string, string>>({});
-  const load = () => api<Data>("operations/finance").then(setData);
-  useEffect(() => { void load().catch(e => setMessage(e.message)); }, [refresh]);
+  const load = useCallback(() => api<Data>("operations/finance").then(next => { setData(next); setLoadError(""); }), []);
+  useEffect(() => { void load().catch(e => setLoadError(e.message)); }, [load, refresh]);
   const documents = usePaged(data?.documents ?? [], 8);
 
-  async function action(scope: string, path: string, input: unknown, close?: () => void) {
-    if (busy) return;
-    setBusy(true);
+  // Mismo comportamiento que las demás acciones del panel (lib/use-run.ts): recarga la lista y avisa a caja.
+  const { run, busy } = useRun(async () => { await load(); onMutate?.(); });
+  /** Operación idempotente: la misma clave mientras no cambie el formulario, para no duplicar si se reintenta. */
+  const action = (scope: string, path: string, input: unknown, done: string, close?: () => void) => run(async () => {
     keys.current[scope] ||= crypto.randomUUID();
-    try {
-      await mutation(`operations/${path}`, input, "POST", { "Idempotency-Key": keys.current[scope] });
-      delete keys.current[scope];
-      await load();
-      onMutate?.();
-      setMessage("Operación registrada.");
-      close?.();
-    } catch (e) {
-      setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+    await mutation(`operations/${path}`, input, "POST", { "Idempotency-Key": keys.current[scope] });
+    delete keys.current[scope];
+    close?.();
+  }, done);
+
+  const name = (d: Doc) => `${documentTypeLabel(d.type)} ${d.series}-${d.number}`;
 
   return (
     <section className="surface" aria-labelledby="documentos-titulo">
@@ -52,41 +55,8 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
         {data && (
           <div className="order-actions">
             {user.role !== "SUPERVISOR" && (
-              <PanelButton label="Emitir documento" title="Emitir documento" description="Un ticket es interno. Una boleta o factura solo cuenta como emitida tras la confirmación del proveedor.">
-                {close => (
-                  <form
-                    onChange={() => { delete keys.current.document; }}
-                    onSubmit={e => {
-                      e.preventDefault();
-                      const f = new FormData(e.currentTarget);
-                      const series = data.series.find(s => s.id === f.get("seriesId"));
-                      if (series) void action("document", `accounts/${f.get("accountId")}/document`, { type: series.type, seriesId: series.id, customerDocument: f.get("customerDocument") || "", customerName: f.get("customerName") || "" }, close);
-                    }}
-                  >
-                    <label>
-                      Cuenta pagada
-                      <select name="accountId" required>
-                        <option value="">Selecciona</option>
-                        {data.accounts.map(a => <option key={a.id} value={a.id}>Mesa {a.tableName} · {a.id.slice(-8)}</option>)}
-                      </select>
-                    </label>
-                    <label>
-                      Serie y tipo
-                      <select name="seriesId" required>
-                        <option value="">Selecciona</option>
-                        {data.series.map(s => <option key={s.id} value={s.id}>{s.type} · {s.series}</option>)}
-                      </select>
-                    </label>
-                    <div className="form-grid">
-                      <label>DNI o RUC del receptor<input name="customerDocument" maxLength={20} /></label>
-                      <label>Nombre o razón social<input name="customerName" maxLength={160} /></label>
-                    </div>
-                    <div className="order-actions">
-                      <Button className="button-primary">Registrar emisión</Button>
-                      <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
-                    </div>
-                  </form>
-                )}
+              <PanelButton label="Emitir para cuenta cerrada" title="Comprobante de una cuenta cerrada" description="Para una cuenta recién cobrada, emítelo desde su detalle arriba. Aquí aparecen las cuentas pagadas que aún no tienen boleta ni factura.">
+                {close => <ClosedAccountDocument accounts={data.accounts} busy={busy} run={(task, success) => run(async () => { await task(); close(); }, success)} />}
               </PanelButton>
             )}
             {["ADMIN", "SUPERVISOR"].includes(user.role) && (
@@ -97,22 +67,16 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
                     onSubmit={e => {
                       e.preventDefault();
                       const f = new FormData(e.currentTarget);
-                      void action("refund", `payments/${f.get("paymentId")}/refund`, { amount: f.get("amount"), reason: f.get("reason"), reduceCharge: f.get("reduceCharge") === "on" }, close);
+                      void action("refund", `payments/${f.get("paymentId")}/refund`, { amount: f.get("amount"), reason: f.get("reason"), reduceCharge: f.get("reduceCharge") === "on" }, `Reembolso de ${money(String(f.get("amount")))} registrado.`, close);
                     }}
                   >
-                    <label>
-                      Pago
-                      <select name="paymentId" required>
-                        <option value="">Selecciona</option>
-                        {data.payments.map(p => <option key={p.id} value={p.id}>Pedido #{p.order.number} · {methodLabel(p.method)} · {money(p.amount)}{p.refunds.length ? " · con devoluciones" : ""}</option>)}
-                      </select>
-                    </label>
-                    <label>Importe (S/)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
+                    <label>Pago<Select name="paymentId" required placeholder="Elige el pago" options={data.payments.map(p => ({ value: p.id, label: `Mesa ${p.order.tableName} · #${p.order.number} · ${methodLabel(p.method)} ${money(p.amount)} · ${dateTime(p.createdAt)}${p.refunds.length ? " · con devoluciones" : ""}` }))} /></label>
+                    <label>Importe (S/)<input name="amount" type="number" inputMode="decimal" min="0.01" step="0.01" required /></label>
                     <label>Motivo<input name="reason" minLength={5} maxLength={300} required /></label>
                     <label><input name="reduceCharge" type="checkbox" defaultChecked /> Devolver consumo (reduce también el cargo)</label>
                     <p className="small-note">Si corriges un pago para volver a cobrarlo, desmarca la reducción del cargo.</p>
                     <div className="order-actions">
-                      <Button className="button-primary">Registrar reembolso</Button>
+                      <Button className="button-primary" disabled={busy}>Registrar reembolso</Button>
                       <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
                     </div>
                   </form>
@@ -123,7 +87,8 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
         )}
       </div>
 
-      {message && <p role="status" className="small-note">{message}</p>}
+      {loadError && <p role="alert" className="error-banner">{loadError}</p>}
+      {!data && !loadError && <p className="small-note">Cargando documentos…</p>}
       {data && (
         <>
           <p className="small-note">
@@ -132,54 +97,24 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
           {documents.total ? (
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Documento</th><th>Estado</th><th>Referencia</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+                <caption className="sr-only">Documentos emitidos</caption>
+                <thead><tr><th>Documento</th><th>Fecha</th><th className="numeric">Importe</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
                   {documents.pageItems.map(d => (
                     <tr key={d.id}>
-                      <td><strong>{docType[d.type] ?? d.type} {d.series}-{d.number}</strong>{d.environment === "beta" && d.type !== "TICKET" && <small>Prueba (beta), sin valor tributario</small>}</td>
-                      <td>{d.annulled ? "Anulado con nota de crédito" : docStatus[d.status] ?? d.status}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
-                      <td>{d.providerReference ?? "—"}</td>
+                      <td><strong>{name(d)}</strong>{d.environment === "beta" && d.type !== "TICKET" && <small>Prueba (beta), sin valor tributario</small>}</td>
+                      <td>{dateTime(d.createdAt)}</td>
+                      <td className="numeric">{money(d.total)}</td>
+                      <td>{documentStatusLabel(d.status, d.annulled)}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
                       <td>
-                        <div className="order-actions">
-                          {d.type !== "TICKET" && <a className="text-link" href={`/panel/documento/${d.id}`}>Ver comprobante</a>}
-                          {d.hasXml && <a className="text-link" href={`/api/v1/operations/documents/${d.id}/xml`}>XML</a>}
-                          {d.hasCdr && <a className="text-link" href={`/api/v1/operations/documents/${d.id}/cdr`}>CDR</a>}
-                          {d.status === "FAILED" && <Button variant="outline" disabled={busy} onClick={() => void action(`retry-${d.id}`, `documents/${d.id}/retry`, {})}>Reintentar</Button>}
-                          {user.role === "ADMIN" && d.status === "ISSUED" && ["BOLETA", "FACTURA"].includes(d.type) && !d.annulled && (
-                            <PanelButton label="Anular" title={`Anular ${docType[d.type]} ${d.series}-${d.number}`} description="Se emite una nota de crédito por el total. El comprobante queda anulado cuando SUNAT acepta la nota." modal>
-                              {close => (
-                                <form
-                                  onChange={() => { delete keys.current[`nc-${d.id}`]; }}
-                                  onSubmit={e => {
-                                    e.preventDefault();
-                                    const f = new FormData(e.currentTarget);
-                                    void action(`nc-${d.id}`, `documents/${d.id}/credit-note`, { seriesId: f.get("seriesId"), reasonCode: f.get("reasonCode"), reason: f.get("reason") }, close);
-                                  }}
-                                >
-                                  <label>
-                                    Serie de la nota de crédito
-                                    <select name="seriesId" required>
-                                      <option value="">Selecciona</option>
-                                      {data.series.filter(s => s.type === "NOTA_CREDITO" && s.series.startsWith(d.type === "FACTURA" ? "F" : "B")).map(s => <option key={s.id} value={s.id}>{s.series}</option>)}
-                                    </select>
-                                  </label>
-                                  <label>
-                                    Motivo
-                                    <select name="reasonCode" required defaultValue="01">
-                                      <option value="01">Anulación de la operación</option>
-                                      <option value="02">Anulación por error en el RUC</option>
-                                      <option value="06">Devolución total</option>
-                                    </select>
-                                  </label>
-                                  <label>Detalle<input name="reason" minLength={5} maxLength={250} required /></label>
-                                  <div className="order-actions">
-                                    <Button className="button-primary">Emitir nota de crédito</Button>
-                                    <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
-                                  </div>
-                                </form>
-                              )}
-                            </PanelButton>
-                          )}
+                        <div className="row-actions">
+                          <ActionMenu label={`Acciones de ${name(d)}`} actions={[
+                            d.type !== "TICKET" && { label: "Ver e imprimir", onSelect: () => router.push(`/panel/documento/${d.id}`) },
+                            d.hasXml && { label: "Descargar XML", onSelect: () => { window.location.href = `/api/v1/operations/documents/${d.id}/xml`; } },
+                            d.hasCdr && { label: "Descargar CDR", onSelect: () => { window.location.href = `/api/v1/operations/documents/${d.id}/cdr`; } },
+                            d.status === "FAILED" && { label: "Reintentar envío", disabled: busy, onSelect: () => void action(`retry-${d.id}`, `documents/${d.id}/retry`, {}, `${name(d)}: reintento solicitado.`) },
+                            user.role === "ADMIN" && d.status === "ISSUED" && ["BOLETA", "FACTURA"].includes(d.type) && !d.annulled && { label: "Anular con nota de crédito", danger: true, onSelect: () => setAnnulling(d) }
+                          ]} />
                         </div>
                       </td>
                     </tr>
@@ -191,6 +126,32 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
           <Pagination {...documents} onPage={documents.setPage} label="documentos" />
         </>
       )}
+
+      <SidePanel open={Boolean(annulling)} onClose={() => setAnnulling(null)} title={annulling ? `Anular ${name(annulling)}` : ""} description="Se emite una nota de crédito por el total. El comprobante queda anulado cuando SUNAT acepta la nota." modal>
+        {annulling && data && (
+          <form
+            onChange={() => { delete keys.current[`nc-${annulling.id}`]; }}
+            onSubmit={e => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget), target = annulling;
+              void action(`nc-${target.id}`, `documents/${target.id}/credit-note`, { seriesId: f.get("seriesId"), reasonCode: f.get("reasonCode"), reason: f.get("reason") }, `Nota de crédito de ${name(target)} registrada; se envía a SUNAT.`, () => setAnnulling(null));
+            }}
+          >
+            {(() => {
+              const options = data.series.filter(s => s.type === "NOTA_CREDITO" && s.series.startsWith(annulling.type === "FACTURA" ? "F" : "B"));
+              return options.length
+                ? <label>Serie de la nota de crédito<Select name="seriesId" required options={options.map(s => ({ value: s.id, label: s.series }))} /></label>
+                : <p className="info-banner">No hay una serie de nota de crédito que empiece con {annulling.type === "FACTURA" ? "F" : "B"}. Créala en Gestión del restaurante → Configuración y personal.</p>;
+            })()}
+            <label>Motivo<Select name="reasonCode" required defaultValue="01" options={[{ value: "01", label: "Anulación de la operación" }, { value: "02", label: "Anulación por error en el RUC" }, { value: "06", label: "Devolución total" }]} /></label>
+            <label>Detalle<input name="reason" minLength={5} maxLength={250} required /></label>
+            <div className="order-actions">
+              <Button className="button-primary" disabled={busy}>Emitir nota de crédito</Button>
+              <Button type="button" variant="ghost" onClick={() => setAnnulling(null)}>Cancelar</Button>
+            </div>
+          </form>
+        )}
+      </SidePanel>
     </section>
   );
 }

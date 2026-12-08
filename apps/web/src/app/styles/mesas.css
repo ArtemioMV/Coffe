@@ -7,6 +7,7 @@
 .mesas-workspace > * { min-width: 0; }
 .mesas-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .65rem; }
 .mesas-overview h2 { margin: 0; color: var(--brand-ink); }
+.mesas-view-switch { display: flex; gap: .35rem; }
 .mesas-legend { display: flex; flex-wrap: wrap; gap: .5rem .9rem; color: var(--ink-secondary); font-size: .8rem; margin: 0; padding: 0; list-style: none; }
 .mesas-legend li, .mesa-tile-state { display: inline-flex; align-items: center; gap: .35rem; }
 .mesas-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: 1rem; }

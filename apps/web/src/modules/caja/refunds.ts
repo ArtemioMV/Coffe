@@ -2,12 +2,12 @@ import { z } from "zod";
 import { cents } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { operation } from "@/modules/operacion/idempotency";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
 
 export async function refundPayment(paymentId: string, input: unknown, key: string | null, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "El reembolso requiere autorización de supervisión");
+  requireRole(actor, ["ADMIN", "SUPERVISOR"], "El reembolso requiere autorización de supervisión");
   const data = z.object({ amount: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/), reason: z.string().trim().min(5).max(300), reduceCharge: z.boolean().default(true) }).parse(input);
   assert(cents(data.amount) > 0, 422, "El importe debe ser positivo");
   return operation("payment.refund", { paymentId, ...data }, key, actor, async tx => {

@@ -3,12 +3,15 @@ import { useEffect, useId, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { money } from "@restaurant/contracts";
-import { api, mutation, Product } from "@/lib/client";
+import { api, mutation, type Product, type Run } from "@/lib/client";
 import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
+import { ActionMenu } from "@/components/action-menu";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Select } from "@/components/select";
+import { CategoriesAdmin, type AdminCategory } from "./categories-admin";
 
-type Run = (task: () => Promise<unknown>) => Promise<void>;
-type CatalogData = { categories: { id: string; name: string }[]; products: Product[]; stations?: { code: string; name: string }[] };
+type CatalogData = { categories: AdminCategory[]; products: Product[]; stations?: { code: string; name: string }[] };
 
 function ProductForm({ data, product, close, busy, run }: { data: CatalogData; product?: Product; close: () => void; busy: boolean; run: Run }) {
   const [file, setFile] = useState<File>();
@@ -50,7 +53,7 @@ function ProductForm({ data, product, close, busy, run }: { data: CatalogData; p
           setError(error instanceof Error ? error.message : "No se pudo guardar el plato");
           throw error;
         }
-      });
+      }, product ? `«${String(fields.get("name"))}» actualizado.` : `«${String(fields.get("name"))}» agregado a la carta.`);
     }}>
       <label>Nombre<input name="name" required minLength={2} maxLength={120} defaultValue={product?.name} /></label>
       <div className="form-grid">
@@ -95,13 +98,16 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
     categories: [],
     products: []
   });
+  const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [retiring, setRetiring] = useState<Product | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
 
   const [changed, setChanged] = useState(0);
   useEffect(() => {
-    api<typeof data>("catalog").then(setData).catch(e => setError(e.message));
+    api<typeof data>("catalog").then(next => { setData(next); setError(""); setLoaded(true); }).catch(e => setError(e.message));
   }, [refresh, changed]);
   // Cambios hechos por otro usuario (o por cocina al agotar un plato): mismo canal que la carta pública.
   useEffect(() => {
@@ -111,8 +117,12 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
   }, []);
 
   const term = query.trim().toLocaleLowerCase("es");
-  const filtered = data.products.filter(p => !term || `${p.name} ${data.categories.find(c => c.id === p.categoryId)?.name ?? ""}`.toLocaleLowerCase("es").includes(term));
+  const categoryName = (id?: string) => data.categories.find(c => c.id === id)?.name ?? "";
+  const filtered = data.products.filter(p => (!categoryFilter || p.categoryId === categoryFilter) && (!term || `${p.name} ${categoryName(p.categoryId)}`.toLocaleLowerCase("es").includes(term)));
   const paged = usePaged(filtered, 10);
+  const counts = new Map<string, number>();
+  data.products.forEach(p => { if (p.categoryId) counts.set(p.categoryId, (counts.get(p.categoryId) ?? 0) + 1); });
+  const patch = (p: Product, change: Partial<Product>, message: string) => void run(() => mutation(`products/${p.id}`, change, "PATCH"), message);
 
   return (
     <>
@@ -127,7 +137,7 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
               onSubmit={e => {
                 e.preventDefault();
                 const values = Object.fromEntries(new FormData(e.currentTarget));
-                void run(async () => { await mutation("categories", values); close(); });
+                void run(async () => { await mutation("categories", values); close(); }, `Categoría «${String(values.name).trim()}» creada.`);
               }}
             >
               <label>Nombre<input name="name" required minLength={2} maxLength={80} /></label>
@@ -144,51 +154,66 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
         {editing && <ProductForm data={data} product={editing} close={() => setEditing(null)} busy={busy} run={run} />}
       </SidePanel>
 
-      <section className="surface table-scroll" aria-labelledby="carta-tabla">
+      <ConfirmDialog open={Boolean(retiring)} onClose={() => setRetiring(null)} title={`¿Retirar «${retiring?.name ?? ""}» de la carta?`}
+        confirmLabel="Retirar de la carta" danger busy={busy}
+        onConfirm={() => { const p = retiring; if (p) patch(p, { active: false }, `«${p.name}» retirado de la carta.`); }}>
+        <p>Deja de verse en la carta y no se puede pedir. No se borra: puedes volver a publicarlo desde su menú.</p>
+      </ConfirmDialog>
+
+      <section className="surface table-scroll" aria-labelledby="carta-tabla" aria-busy={!loaded}>
         <div className="table-head">
           <h2 id="carta-tabla">Platos y bebidas de la carta</h2>
-          <label className="search-field table-search">
-            <Search aria-hidden />
-            <span className="sr-only">Buscar plato o categoría</span>
-            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar plato o categoría" />
-          </label>
+          <div className="table-filters">
+            <Select aria-label="Filtrar por categoría" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
+              placeholder="Todas las categorías" options={data.categories.map(c => ({ value: c.id, label: `${c.name} (${counts.get(c.id) ?? 0})` }))} />
+            <label className="search-field table-search">
+              <Search aria-hidden />
+              <span className="sr-only">Buscar plato o categoría</span>
+              <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar plato o categoría" />
+            </label>
+          </div>
         </div>
         <table>
           <caption className="sr-only">Platos y bebidas de la carta</caption>
           <thead>
-            <tr><th>Producto</th><th>Precio</th><th>Publicación</th><th>Acciones</th></tr>
+            <tr><th>Producto</th><th className="numeric">Precio</th><th>Publicación</th><th><span className="sr-only">Acciones</span></th></tr>
           </thead>
           <tbody>
             {paged.pageItems.map(p => (
               <tr key={p.id}>
                 <td>
                   <strong>{p.name}</strong>
-                  <small>{data.categories.find(c => c.id === p.categoryId)?.name}</small>
+                  <small>{categoryName(p.categoryId)}</small>
                 </td>
-                <td>{money(p.price)}</td>
+                <td className="numeric">{money(p.price)}</td>
                 <td>
                   <span className={`badge ${!p.active ? "status-rejected" : p.available ? "status-ready" : "status-awaiting_waiter"}`}>
-                    {!p.active ? "Desactivado" : p.available ? "Disponible" : "Agotado"}
+                    {!p.active ? "Retirado" : p.available ? "Disponible" : "Agotado"}
                   </span>
                 </td>
                 <td>
-                  <div className="order-actions">
-                    <Button variant="ghost" onClick={() => setEditing(p)}>Editar</Button>
-                    <Button variant="ghost" disabled={busy} onClick={() => void run(() => mutation(`products/${p.id}`, { available: !p.available }, "PATCH"))}>
-                      {p.available ? "Agotar" : "Disponible"}
-                    </Button>
-                    <Button variant="ghost" disabled={busy} onClick={() => void run(() => mutation(`products/${p.id}`, { active: !p.active }, "PATCH"))}>
-                      {p.active ? "Desactivar" : "Publicar"}
-                    </Button>
+                  <div className="row-actions">
+                    <ActionMenu label={`Acciones de ${p.name}`} actions={[
+                      { label: "Editar", onSelect: () => setEditing(p) },
+                      p.active && (p.available
+                        ? { label: "Marcar agotado", onSelect: () => patch(p, { available: false }, `«${p.name}» marcado como agotado.`) }
+                        : { label: "Marcar disponible", onSelect: () => patch(p, { available: true }, `«${p.name}» disponible otra vez.`) }),
+                      p.active
+                        ? { label: "Retirar de la carta", danger: true, onSelect: () => setRetiring(p) }
+                        : { label: "Publicar en la carta", onSelect: () => patch(p, { active: true }, `«${p.name}» publicado en la carta.`) }
+                    ]} />
                   </div>
                 </td>
               </tr>
             ))}
-            {!paged.total && <tr><td colSpan={4}>{term ? `Ningún plato coincide con «${query}».` : "La carta todavía no tiene platos."}</td></tr>}
+            {!paged.total && <tr><td colSpan={4}>{!loaded ? "Cargando la carta…" : term || categoryFilter ? "Ningún plato coincide con el filtro." : "La carta todavía no tiene platos."}</td></tr>}
           </tbody>
         </table>
         <Pagination {...paged} onPage={paged.setPage} label="platos" />
       </section>
+
+      <CategoriesAdmin categories={data.categories} counts={counts} run={run} busy={busy}
+        onShow={id => { setCategoryFilter(id); setQuery(""); document.getElementById("carta-tabla")?.scrollIntoView({ block: "start" }); }} />
     </>
   );
 }

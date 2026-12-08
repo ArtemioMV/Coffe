@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { Button } from "@restaurant/ui";
 import { money } from "@restaurant/contracts";
-import { methodLabel } from "@/modules/caja/payment-form";
+import { methodLabel } from "@/modules/caja/labels";
 
 type Report = {
   collected: string;

@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@restaurant/ui";
 import { money, decimal } from "@restaurant/contracts";
-import { api, mutation, type Order } from "@/lib/client";
-export function PointsPanel({ orders, run }: { orders: Order[]; run: (task: () => Promise<unknown>) => Promise<void> }) {
+import { api, mutation, type Order, type Run } from "@/lib/client";
+export function PointsPanel({ orders, run }: { orders: Order[]; run: Run }) {
   const [balance, setBalance] = useState<{ points: number; redemptionPoints: number; redemptionCents: number } | null>(null);
   const keys = useRef(new Map<string, string>()), [busyId, setBusyId] = useState<string | null>(null), [error, setError] = useState("");
   useEffect(() => { let active = true; void api<NonNullable<typeof balance>>("operations/loyalty").then(data => { if (active) { setBalance(data); setError(""); } }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [orders]);
@@ -20,7 +20,7 @@ export function PointsPanel({ orders, run }: { orders: Order[]; run: (task: () =
           await mutation(`operations/accounts/${id}/redeem`, { blocks: 1, version: o.accountVersion }, "POST", { "Idempotency-Key": k });
           keys.current.delete(id);
         } finally { setBusyId(null); }
-      });
+      }, `Canje aplicado en la mesa ${o.tableName}.`);
     }}>Canjear en mesa {o.tableName}</Button>)}
   </div>;
 }

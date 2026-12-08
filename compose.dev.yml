@@ -1,18 +1,17 @@
 # Solo para desarrollo con `npm run dev` en el equipo (sin Docker para la web).
 # Publica PostgreSQL y Redis en 127.0.0.1 para que Node los alcance. Nunca usar en producción.
-#   npm run infra:up   (= docker compose -f compose.yml -f compose.dev.yml up -d --wait postgres redis-cache redis-queue)
+#   npm run infra:up   (= docker compose -f compose.yml -f compose.dev.yml up -d --wait postgres redis)
 services:
   postgres:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     networks: [datos, local]
-  redis-cache:
-    ports:
-      - "127.0.0.1:${REDIS_CACHE_PORT:-56379}:6379"
-    networks: [datos, local]
-  redis-queue:
+  # Un solo Redis (caché + cola). Se publica en los dos puertos de siempre para que un `.env` antiguo,
+  # con REDIS_CACHE_URL en 56379 y REDIS_QUEUE_URL en 56380, siga funcionando sin cambios.
+  redis:
     ports:
       - "127.0.0.1:${REDIS_QUEUE_PORT:-56380}:6379"
+      - "127.0.0.1:${REDIS_CACHE_PORT:-56379}:6379"
     networks: [datos, local]
 
 networks:

@@ -25,6 +25,14 @@ Fuentes: `docs/REQUISITOS.md` (Estados y reglas), `docs/DATOS.md` (Integridad). 
 - Pagos no se borran ni editan: correcciones mediante `Refund` autorizado y turno `CashShift`. Cada pago → auditoría `payment.create` y evento `payment.confirmed`. Para recobrar platos, todas las partes del cobro original deben estar totalmente reembolsadas; conservar las asignaciones históricas.
 - Webhooks de pasarela (futuro): firma verificada, importe validado y referencia única.
 
+## Comprobantes y consulta de DNI/RUC
+
+- Un comprobante fiscal (boleta o factura) y un ticket por cuenta. Receptor validado con `customerProblem()` de `@restaurant/contracts` (`fiscal.ts`) en servidor y en pantalla.
+- Consulta del receptor: `GET /api/v1/operations/lookup/{DNI|RUC}/{número}` → `modules/caja/document-lookup.ts` (proveedor Decolecta, solo servidor, token en `DOCUMENT_LOOKUP_TOKEN`). Valida el número antes de llamar (no gasta cuota), caché Redis (DNI 30 días, RUC 1 día, no encontrado 1 h), auditoría con el número enmascarado (`*****912`), límite 30/min, roles `CASH_DESK`. Sin token → 503 y la pantalla deja escribir el nombre a mano.
+- En pantalla: `useDocumentLookup` rellena el nombre solo si está vacío o lo había puesto la consulta; RUC no ACTIVO/HABIDO se avisa, no se bloquea.
+- Nombres de métodos, tipos y estados de documento: solo desde `modules/caja/labels.ts`.
+- Permisos de caja: `requireRole(actor, CASH_DESK)` de `@/lib/actor`; no repetir `assert([...].includes(actor.role))`.
+
 ## Puntos
 
 - Valores iniciales configurables en `RestaurantSettings`: **1 punto por S/ 1 pagado**; canje **100 puntos = S/ 5** (`pointsPerSol`, `redemptionPoints`, `redemptionCents`).

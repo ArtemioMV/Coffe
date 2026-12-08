@@ -52,8 +52,12 @@ test("dos estaciones, sesión QR, precuenta, turno de caja y liberación por moz
     const page = await browser.newPage({ baseURL, storageState: await staff.cashier.storageState(), viewport: { width: 390, height: 844 } });
     try {
       await page.goto("/panel");
-      await page.getByLabel("Fondo inicial en efectivo (S/)").fill("20.00");
-      await page.getByRole("button", { name: "Abrir turno", exact: true }).click();
+      await expect(page.getByText(/Abierto desde|Sin turno abierto/)).toBeVisible();
+      const openShift = page.getByRole("button", { name: "Abrir turno", exact: true });
+      if (await openShift.isVisible()) {
+        await page.getByLabel("Fondo inicial en efectivo (S/)").fill("20.00");
+        await openShift.click();
+      }
       await expect(page.getByText(/Abierto desde/)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     } finally { await page.context().close(); }

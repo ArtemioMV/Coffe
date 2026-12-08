@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db, type Prisma } from "@restaurant/database";
 import { cents, decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
-import type { Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { secret } from "@/lib/env";
 import { digest } from "@/modules/identidad/service";
 import { serial } from "@/lib/transaction";
@@ -41,7 +41,7 @@ export async function guestSession(tx: Prisma.TransactionClient, token: string) 
 const visitCode = (attentionId: string) => createHmac("sha256", secret()).update(`guest-visit-code:${attentionId}`).digest("hex").slice(0, 8).toUpperCase();
 
 export async function guestVisitCode(attentionId: string, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "Solo el personal a cargo puede compartir el código");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER"], "Solo el personal a cargo puede compartir el código");
   const attention = await db.attention.findFirst({ where: {
     id: attentionId, closedAt: null, table: { active: true }, ...(actor.role === "WAITER" ? { waiterId: actor.id } : {})
   }, select: { id: true } });

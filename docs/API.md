@@ -69,6 +69,9 @@ Los pagos nuevos requieren turno abierto. Se cobran todas las comandas confirmad
 | `POST /auth/forgot`, `/auth/reset` | Recuperación por correo; respuesta genérica y token con vencimiento |
 | `GET /tables/resolve/:token` | Datos mínimos de mesa activa y si tiene atención abierta |
 | `GET /tables` | Admin/mozo/caja; estado de mesas y asignaciones |
+| `GET /cash/shifts` | Caja, supervisión y administración consultan su turno activo y los importes esperados |
+| `GET /cash/shifts/history?page=1` | Historial paginado de los propios cierres, con importe esperado, contado y diferencia por medio |
+| `GET /orders/:id/payment-balance` | Caja y administración consultan el saldo actualizado antes de un cobro |
 | `GET /accounts/:id/guest-code` | Administración, supervisión o el mozo asignado consultan el código de la visita abierta |
 | `POST /public/account/verify` | Con la sesión QR y `{ "code": "…" }`, habilita la lectura y solicitud de la cuenta de esa visita |
 | `POST /tables`, `PATCH /tables/:id` | Admin crea/edita/activa/desactiva; no desactivar con atención abierta |

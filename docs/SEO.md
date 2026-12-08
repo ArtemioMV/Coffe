@@ -1,0 +1,14 @@
+# SEO y Google de La Posada Cajamarquina
+
+La portada y la carta tienen títulos, descripciones, URL canónica y una imagen para compartir. La carta entrega los platos publicados en el HTML inicial y luego actualiza precios y disponibilidad. Los QR conservan la canónica de `/carta` y llevan `noindex`. El panel, los seguimientos, los tickets y la recuperación están excluidos de la indexación.
+
+La portada muestra el enlace del Perfil de Empresa en Google Maps y publica datos estructurados de tipo `Restaurant` cuando hay una dirección configurada y visible. Usamos **Víctor Larco Herrera** como ubicación según la ficha enlazada, y **cocina cajamarquina** como tipo de cocina. Revisa que la dirección pública configurada corresponda al establecimiento. [Datos estructurados de negocio local](https://developers.google.com/search/docs/appearance/structured-data/local-business)
+
+## Activar al publicar el dominio
+
+1. Al desplegar con Docker, configura `STACK_ORIGIN=https://<dominio>` con el dominio definitivo. Sin Docker, usa `APP_ORIGIN`. Cuando el sitio responda en ese dominio por HTTPS, establece `SEO_INDEX_ENABLED=true`. El modo local queda sin indexar.
+2. En Search Console, verifica una propiedad de dominio mediante DNS. Para una propiedad de prefijo de URL puedes usar DNS o la etiqueta HTML. Si eliges la etiqueta, define `GOOGLE_SITE_VERIFICATION` con el valor exacto del atributo `content` que te da Google y reinicia el servicio web. El servidor incluye `google-site-verification` en el `<head>` de la portada pública. Compruébalo en el código fuente de la portada y pulsa **Verificar** en Search Console. [Verificación de propiedad](https://support.google.com/webmasters/answer/9008080)
+3. Comprueba que `/robots.txt` anuncia `/sitemap.xml` y que el mapa solo contiene las URL canónicas públicas. Envíalo desde el informe **Sitemaps** e inspecciona la portada y `/carta`. [Crear y enviar un sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap) · [Inspección de URLs](https://support.google.com/webmasters/answer/9012289)
+4. Valida la portada con la Prueba de resultados enriquecidos. En el Perfil de Empresa existente, comprueba que el nombre y la dirección coincidan con el sitio, y actualiza los enlaces del sitio web y de la carta. [Prueba de resultados enriquecidos](https://search.google.com/test/rich-results) · [Directrices del Perfil de Empresa](https://support.google.com/business/answer/3038177)
+
+La referencia de Bayalena se revisó desde su sitio público. Sus categorías, productos y contacto tienen enlaces visibles, y su página «Quiénes somos» tiene un título propio. La documentación técnica de este proyecto se basa en las guías de Google y Next.js. [Bayalena](https://bayalena.com.pe/) · [Metadatos en Next.js](https://nextjs.org/docs/app/getting-started/metadata-and-og-images)

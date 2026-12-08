@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { db, Prisma } from "@restaurant/database";
-import { cents, decimal } from "@restaurant/contracts";
+import { cents, customerProblem, decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
 import { operation } from "@/modules/operacion/idempotency";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole, CASH_DESK } from "@/lib/actor";
 import { serial } from "@/lib/transaction";
 import { event } from "@/modules/notificaciones/service";
 import { ticketData } from "./service";
 import { configuredBusiness, settings } from "@/modules/configuracion/service";
+import { documentLookupEnabled } from "./document-lookup";
 
 export function integrationStatus() {
   // La web solo necesita saber si está configurado; la clave SOL y la del certificado viven únicamente en el worker.
@@ -17,21 +18,23 @@ export function integrationStatus() {
     fiscal: sunatDirect || webhook,
     sunatDirect,
     sunatEnv: process.env.SUNAT_ENV === "prod" ? "prod" : "beta",
-    printing: Boolean(process.env.PRINT_BRIDGE_URL && process.env.PRINT_BRIDGE_TOKEN)
+    printing: Boolean(process.env.PRINT_BRIDGE_URL && process.env.PRINT_BRIDGE_TOKEN),
+    lookup: documentLookupEnabled()
   };
 }
 export async function issueDocument(attentionId: string, input: unknown, key: string | null, actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "Solo caja puede emitir documentos");
+  requireRole(actor, CASH_DESK, "Solo caja puede emitir documentos");
   const data = z.object({ type: z.enum(["TICKET", "BOLETA", "FACTURA"]), seriesId: z.cuid(), customerDocument: z.string().trim().max(20).default(""), customerName: z.string().trim().max(160).default("") }).parse(input);
   if (data.type !== "TICKET") assert(integrationStatus().fiscal, 503, "Configura el proveedor de facturación antes de emitir boleta o factura");
-  if (data.type === "FACTURA") assert(/^\d{11}$/.test(data.customerDocument) && data.customerName.length >= 2, 422, "Indica RUC y razón social del receptor");
   const environment = integrationStatus().sunatEnv;
   return operation("document.issue", { attentionId, ...data }, key, actor, async tx => {
     const account = await tx.attention.findUnique({ where: { id: attentionId }, include: { orders: { include: { items: true, payments: { include: { refunds: true } } } } } });
     assert(account && ["PAID", "CLOSED"].includes(account.status), 409, "Cobra la cuenta antes de emitir el documento");
-    // Un comprobante por cuenta: solo se libera si SUNAT lo rechazó o si una nota de crédito aceptada lo anuló.
-    const existing = await tx.issuedDocument.findFirst({ where: { attentionId, type: { not: "NOTA_CREDITO" }, status: { not: "REJECTED" }, creditNotes: { none: { status: "ISSUED" } } }, select: { id: true } });
-    assert(!existing, 409, "Esta cuenta ya tiene un documento emitido o en curso");
+    // Un comprobante fiscal por cuenta (se libera si SUNAT lo rechazó o una nota de crédito aceptada lo anuló) y
+    // un ticket interno por cuenta. El ticket no bloquea la boleta o factura: el cliente puede pedirla después.
+    const sameKind = data.type === "TICKET" ? ["TICKET" as const] : ["BOLETA" as const, "FACTURA" as const];
+    const existing = await tx.issuedDocument.findFirst({ where: { attentionId, type: { in: sameKind }, status: { not: "REJECTED" }, creditNotes: { none: { status: "ISSUED" } } }, select: { id: true } });
+    assert(!existing, 409, data.type === "TICKET" ? "Esta cuenta ya tiene un ticket interno" : "Esta cuenta ya tiene una boleta o factura emitida o en curso");
     const series = await tx.documentSeries.findUnique({ where: { id: data.seriesId } });
     assert(series?.type === data.type, 422, "Serie incompatible con el documento");
     if (data.type !== "TICKET" && environment === "prod") {
@@ -46,6 +49,9 @@ export async function issueDocument(attentionId: string, input: unknown, key: st
     const netPaid = activeOrders.reduce((sum, o) => sum + o.payments.reduce((ps, p) => ps + cents(p.amount.toFixed(2)) - p.refunds.reduce((rs, r) => rs + cents(r.amount.toFixed(2)), 0), 0), 0);
     assert(sale > 0, 409, "No se puede emitir un documento por importe cero");
     assert(netPaid >= accountTotal, 409, "La cuenta aún tiene saldo pendiente de cobro");
+    // Antes de reservar el correlativo: un receptor inválido gastaría un número que SUNAT luego rechaza.
+    const problem = customerProblem(data.type, data.customerDocument, data.customerName, sale + service);
+    assert(!problem, 422, problem ?? "");
     const business = await configuredBusiness(tx), config = (await settings(tx)).data;
     if (data.type !== "TICKET") assert(/^\d{11}$/.test(business.ruc) && business.name.length >= 2 && business.address.length >= 5, 422, "Configura RUC, razón social y dirección reales del emisor");
     await tx.documentSeries.update({ where: { id: series.id }, data: { sequence: { increment: 1 }, version: { increment: 1 } } });
@@ -97,7 +103,7 @@ export async function issueCreditNote(documentId: string, input: unknown, key: s
 }
 
 export async function retryDocument(id: string, actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, CASH_DESK);
   assert(integrationStatus().fiscal, 503, "Proveedor de facturación no configurado");
   return serial(async tx => {
     const doc = await tx.issuedDocument.findUnique({ where: { id } });
@@ -110,11 +116,11 @@ export async function retryDocument(id: string, actor: Actor) {
   });
 }
 export async function documents(actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, CASH_DESK);
   return { status: integrationStatus(), documents: await db.issuedDocument.findMany({ orderBy: { createdAt: "desc" }, take: 100, omit: { xmlSigned: true, cdrXml: true } }) };
 }
 export async function documentXml(id: string, kind: "xml" | "cdr", actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, CASH_DESK);
   const doc = await db.issuedDocument.findUnique({ where: { id }, select: { series: true, number: true, type: true, xmlSigned: true, cdrXml: true } });
   const content = kind === "xml" ? doc?.xmlSigned : doc?.cdrXml;
   assert(doc && content, 404, kind === "xml" ? "XML firmado no disponible" : "CDR de SUNAT no disponible");
@@ -129,7 +135,7 @@ type PrintSnapshot = { business?: { name?: string; ruc?: string; address?: strin
 
 /** Datos de la representación impresa (formato térmico 80 mm) con el QR oficial de SUNAT. */
 export async function documentPrint(id: string, actor: Actor) {
-  assert(["ADMIN", "CASHIER"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, CASH_DESK);
   const doc = await db.issuedDocument.findUnique({ where: { id }, omit: { xmlSigned: true, cdrXml: true }, include: { relatedDocument: { select: { type: true, series: true, number: true } } } });
   assert(doc && doc.type !== "TICKET", 404, "Comprobante no encontrado");
   const snap = (doc.snapshot ?? {}) as PrintSnapshot;

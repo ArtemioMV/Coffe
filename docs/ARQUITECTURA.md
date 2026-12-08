@@ -42,17 +42,16 @@ flowchart LR
     U[Cliente y personal] -->|HTTPS 443| N[Nginx]
     N --> A[Next.js web y API]
     A --> P[(PostgreSQL)]
-    A --> C[(Redis caché)]
-    A --> Q[(Redis colas)]
+    A --> R[(Redis: caché y cola)]
     W[Worker] --> P
-    W --> Q
+    W --> R
     W --> E[Correo y proveedores]
     W --> A
 ```
 
 Nginx será el único servicio publicado en producción: 443 y, si corresponde, 80 para redirección/validación TLS. Next.js, PostgreSQL y Redis en red privada sin `ports` hacia Internet. Administración de base por túnel/VPN o acceso local restringido.
 
-**Implementado (2026-11-24), por ahora solo HTTP:** `compose.yml` levanta Nginx (único puerto publicado, `127.0.0.1:8080` por defecto), web (Next.js standalone), worker, `migrate` (migraciones al arrancar), PostgreSQL y dos Redis. Usa tres redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida: web, worker, base y Redis) y `salida` (web y worker hacia SMTP/Google). `compose.dev.yml` solo abre PostgreSQL y Redis en `127.0.0.1` para desarrollar con `npm run dev`; nunca se usa en producción. Nginx resuelve `web` con el DNS interno de Docker (`resolver 127.0.0.11`), así que tolera que el contenedor se recree.
+**Implementado (2026-11-24), por ahora solo HTTP:** `compose.yml` levanta Nginx (único puerto publicado, `127.0.0.1:8080` por defecto), web (Next.js standalone), worker, `migrate` (migraciones al arrancar; se retira al terminar), PostgreSQL y un Redis (cola persistente + caché con vencimiento; antes eran dos, unidos el 2026-12-08). Usa tres redes: `borde` (Nginx ↔ web), `datos` (interna, sin salida: web, worker, base y Redis) y `salida` (web y worker hacia SMTP/Google). `compose.dev.yml` solo abre PostgreSQL y Redis en `127.0.0.1` para desarrollar con `npm run dev`; nunca se usa en producción. Nginx resuelve `web` con el DNS interno de Docker (`resolver 127.0.0.11`), así que tolera que el contenedor se recree.
 
 «Ocultar puertos» significa evitar su publicación y filtrar red, no solo quitar números de URLs. Complementar proxy con firewall, credenciales y mínimo privilegio. Next.js recomienda proxy inverso al autohospedar; para SSE deshabilitar buffering en ruta de eventos y ajustar timeouts/heartbeats. [Guía oficial](https://nextjs.org/docs/app/guides/self-hosting).
 

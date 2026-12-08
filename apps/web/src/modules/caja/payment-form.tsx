@@ -2,18 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@restaurant/ui";
 import { cents, decimal, money } from "@restaurant/contracts";
-import { mutation } from "@/lib/client";
-
-type Run = (task: () => Promise<unknown>) => Promise<void>;
-
-export const paymentMethods = [
-  { value: "EFECTIVO", label: "Efectivo" },
-  { value: "YAPE", label: "Yape" },
-  { value: "PLIN", label: "Plin" },
-  { value: "TARJETA", label: "Tarjeta" },
-  { value: "TRANSFERENCIA", label: "Transferencia" }
-] as const;
-export const methodLabel = (value: string) => paymentMethods.find(m => m.value === value)?.label ?? value;
+import { api, ApiError, mutation, type Run } from "@/lib/client";
+import { paymentMethods } from "./labels";
 
 const valid = (value: string) => /^\d{1,6}(\.\d{1,2})?$/.test(value);
 
@@ -22,24 +12,28 @@ const valid = (value: string) => /^\d{1,6}(\.\d{1,2})?$/.test(value);
  * Pagos mixtos: se registra un pago por medio; tras cada uno el importe sugerido pasa al nuevo saldo.
  * `inline`: siempre abierto (pantalla de caja). Sin `inline`, se despliega con un botón (tarjetas de pedidos).
  */
-export function PaymentForm({ orderId, due, run, busy, inline = false, preset }: {
-  orderId: string; due: number; run: Run; busy: boolean; inline?: boolean;
+export function PaymentForm({ orderId, dueCents, run, busy, inline = false, preset }: {
+  orderId: string; dueCents: number; run: Run; busy: boolean; inline?: boolean;
   /** Importe propuesto desde fuera (p. ej. una parte de la división en partes iguales). `nonce` fuerza re-aplicarlo. */
   preset?: { amount: string; nonce: number };
 }) {
   const [show, setShow] = useState(inline);
   const [method, setMethod] = useState("EFECTIVO");
-  const [amount, setAmount] = useState(due.toFixed(2));
+  const [balance, setBalance] = useState(dueCents);
+  const [amount, setAmount] = useState(decimal(dueCents));
   const [received, setReceived] = useState("");
   const [reference, setReference] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [message, setMessage] = useState("");
   const key = useRef(crypto.randomUUID());
 
   useEffect(() => {
-    setAmount(due.toFixed(2));
+    setBalance(dueCents);
+    setAmount(decimal(dueCents));
     setReceived("");
     setReference("");
     key.current = crypto.randomUUID();
-  }, [orderId, due]);
+  }, [orderId, dueCents]);
 
   useEffect(() => {
     if (!preset) return;
@@ -53,8 +47,27 @@ export function PaymentForm({ orderId, due, run, busy, inline = false, preset }:
   const receivedCents = valid(received) ? cents(received) : null;
   const change = receivedCents !== null ? receivedCents - amountCents : null;
   const needsReference = method !== "EFECTIVO";
-  const tooMuch = amountCents > Math.round(due * 100);
+  const tooMuch = amountCents > balance;
   const shortCash = method === "EFECTIVO" && receivedCents !== null && receivedCents < amountCents;
+
+  async function liveBalance() {
+    return cents((await api<{ due: string }>(`orders/${orderId}/payment-balance`)).due);
+  }
+
+  async function exact() {
+    setChecking(true);
+    setMessage("");
+    try {
+      const due = await liveBalance();
+      const value = !amountCents || amountCents === balance ? due : Math.min(amountCents, due);
+      setBalance(due);
+      setAmount(decimal(value));
+      setReceived(value > 0 ? decimal(value) : "");
+      if (due !== balance) setMessage(due ? `Saldo actualizado a ${money(decimal(due))}.` : "La cuenta ya está saldada.");
+      if (value !== amountCents) key.current = crypto.randomUUID();
+    } catch (error) { setMessage((error as Error).message); }
+    finally { setChecking(false); }
+  }
 
   if (!show) {
     return (
@@ -68,14 +81,28 @@ export function PaymentForm({ orderId, due, run, busy, inline = false, preset }:
     <form
       className="payment-subform"
       aria-label="Registrar cobro"
-      onChange={() => { key.current = crypto.randomUUID(); }}
+      onChange={() => { key.current = crypto.randomUUID(); setMessage(""); }}
       onSubmit={e => {
         e.preventDefault();
-        if (busy || tooMuch || shortCash || amountCents <= 0) return;
+        if (busy || checking || tooMuch || shortCash || amountCents <= 0) return;
+        setMessage("");
         void run(async () => {
-          await mutation(`orders/${orderId}/payments`, { amount, method, reference }, "POST", { "Idempotency-Key": key.current });
+          try {
+            await mutation(`orders/${orderId}/payments`, { amount, expectedDue: decimal(balance), method, reference }, "POST", { "Idempotency-Key": key.current });
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 409) {
+              const due = await liveBalance().catch(() => balance);
+              if (due !== balance) {
+                setBalance(due);
+                setAmount(decimal(Math.min(due, amountCents)));
+                setMessage(due ? `El saldo cambió a ${money(decimal(due))}. Revisa el importe y confirma nuevamente.` : "La cuenta ya está saldada.");
+                key.current = crypto.randomUUID();
+              }
+            }
+            throw error;
+          }
           if (!inline) setShow(false);
-        });
+        }, `Cobro de ${money(amount)} registrado.`);
       }}
     >
       <fieldset className="choice-group">
@@ -108,7 +135,7 @@ export function PaymentForm({ orderId, due, run, busy, inline = false, preset }:
 
       {method === "EFECTIVO" && (
         <div className="quick-cash-row" role="group" aria-label="Montos rápidos recibidos">
-          <button type="button" className="quick-cash-btn" onClick={() => setReceived(amount)}>Exacto</button>
+          <button type="button" className="quick-cash-btn" disabled={busy || checking} onClick={() => void exact()}>Exacto</button>
           {["20.00", "50.00", "100.00", "200.00"].map(v => (
             <button key={v} type="button" className="quick-cash-btn" onClick={() => setReceived(v)}>S/ {Number(v)}</button>
           ))}
@@ -120,10 +147,11 @@ export function PaymentForm({ orderId, due, run, busy, inline = false, preset }:
           <strong>{money(decimal(Math.abs(change)))}</strong>
         </p>
       )}
-      {tooMuch && <p role="alert" className="field-error">El importe supera el saldo de {money(due)}.</p>}
+      {message && <p role="status" className="small-note">{message}</p>}
+      {tooMuch && <p role="alert" className="field-error">El importe supera el saldo de {money(decimal(balance))}.</p>}
 
       <div className="order-actions">
-        <Button className="button-primary" disabled={busy || tooMuch || shortCash || !amountCents}>
+        <Button className="button-primary" disabled={busy || checking || tooMuch || shortCash || !amountCents}>
           Confirmar pago de {money(decimal(amountCents))}
         </Button>
         {!inline && <Button type="button" variant="ghost" onClick={() => setShow(false)}>Cancelar</Button>}

@@ -11,7 +11,7 @@ Monorepo npm workspaces, Node ≥ 22.12. La aplicación heredada PHP + MySQL (UK
 - `apps/web`: Next.js 16 + React 19 + Tailwind 4. API en `src/app/api/v1/[...path]/route.ts`, SSE en `src/app/api/v1/events/route.ts`, lógica en `src/modules/*`. Lee también `apps/web/AGENTS.md` (reglas que genera `next dev`).
 - `apps/worker`: BullMQ; despacha el outbox, envía correos (recuperación, constancias del libro) y recordatorios de recogida a 60/120 s.
 - `packages/contracts` (Zod, dinero, máquina de estados), `packages/database` (Prisma 6.19.3, migraciones, semilla), `packages/ui`.
-- `compose.yml`: pila completa (Nginx, web, worker, migrate, PostgreSQL 17, dos Redis, backup); solo Nginx publica puerto. `compose.dev.yml`: abre PostgreSQL y Redis en 127.0.0.1 para `npm run dev`. `compose.tls.yml`: HTTPS. `Dockerfile`: imágenes `web` y `ops`. `infra/nginx/`: proxy.
+- `compose.yml`: pila completa (Nginx, web, worker, migrate, PostgreSQL 17, un Redis para caché y cola, backup); solo Nginx publica puerto. `compose.dev.yml`: abre PostgreSQL y Redis en 127.0.0.1 para `npm run dev`. `compose.tls.yml`: HTTPS. `Dockerfile`: imágenes `web` y `ops`. `infra/nginx/`: proxy.
 - `design/marca/`: kit de marca (no se publica). `apps/web/public/brand/` solo lleva lo que la web carga.
 - Pruebas: `tests/unit` (Vitest), `tests/integration` (Vitest + PostgreSQL embebido efímero), `tests/e2e` (Playwright).
 - Documentación: mapa completo en `README.md`. Fuente de flujos: `docs/ARQUITECTURA_RESTAURANTE.md`; migraciones en `docs/DATOS.md`; arranque en `INSTALL.md`.
@@ -83,6 +83,11 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
   - Listas de registros editables: `EntityList`.
   - Toda lista que pueda crecer lleva `usePaged` + `Pagination` (`components/pagination.tsx`).
   - El acordeón solo queda para mostrar contenido secundario («Ver platos», textos legales).
+- **Acciones en el menú «⋮» y aviso de resultado (pedido del usuario, 2026-12-08).**
+  - A la vista solo la acción principal de cada fila o mesa; el resto va en `ActionMenu`.
+  - Todo guardado avisa con `toast` (vía `run(tarea, "Mensaje.")`).
+  - Lo destructivo pide `ConfirmDialog`; los motivos se piden con `ReasonDialog`, nunca con `prompt()`/`confirm()`.
+  - Detalle en la skill `diseno-campestre`, sección «Componentes del panel».
 - **Color con sentido.** Cabecera y pie en granate con borde dorado; el carrusel de portada usa fondos sólidos de la marca (granate, verde, dorado claro). Nada de color decorativo dentro de tarjetas, formularios o del panel.
 - **Sin animaciones decorativas** (flotar, girar, pulsar). Solo transiciones cortas de color y el chevron del acordeón.
 - **Sin estilos inline** (`style={{…}}`) para fuentes, colores, fondos, bordes o sombras: todo en `apps/web/src/app/globals.css` o en el archivo de su área en `app/styles/`, con las variables de `theme.css`. Inline solo para maquetación puntual (`display`, `gap`…).
@@ -92,7 +97,84 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
-### 2026-12-05 · Claude Code: correcciones de la auditoría sobre `bc45cb7` (seguridad y funcionamiento)
+### 2026-12-08 (noche) · Claude Code: consulta de DNI/RUC, sonido de avisos y limpieza de código repetido
+
+- **Consulta de DNI y RUC (Decolecta) para boletas y facturas.**
+  - `GET /api/v1/operations/lookup/{DNI|RUC}/{número}` → `modules/caja/document-lookup.ts`. Solo servidor; el token nunca llega al navegador.
+  - Variables nuevas en `.env.example` y `compose.yml` (servicio web): `DOCUMENT_LOOKUP_PROVIDER=decolecta`, `DOCUMENT_LOOKUP_TOKEN`, `DOCUMENT_LOOKUP_URL` (opcional, por omisión `https://api.decolecta.com`).
+  - Valida el número antes de llamar (RUC con módulo 11), así no gasta cuota. Caché Redis: DNI 30 días, RUC 1 día, no encontrado 1 h. Límite 30/min. Solo ADMIN y CASHIER.
+  - Auditoría `document.lookup` con el número enmascarado (`*****912`).
+  - Sin token o con el proveedor caído responde 503 y el nombre se escribe a mano.
+  - En «Emitir comprobante», `useDocumentLookup` rellena nombre o razón social al completar el número (solo si el campo está vacío o lo había puesto la consulta). Muestra estado y condición SUNAT y avisa si el RUC no está ACTIVO/HABIDO.
+  - Prueba: `tests/integration/consulta-documento.test.ts`, con un servidor HTTP local que imita a Decolecta (sin llamadas reales).
+- **Sonido de avisos** (`lib/notice-sound.ts`).
+  - Campanas más claras y fuertes (Web Audio con compresor) y tres tonos: nuevo, listo y urgente (`chimeKind`).
+  - Vibración en celular. La preferencia se recuerda y el audio se desbloquea con el primer toque.
+  - Cada aviso suena una sola vez aunque haya varias pestañas (`navigator.locks`).
+  - Todo aviso de cualquier módulo llega por el SSE del panel y suena en cualquier pestaña.
+- **Código repetido eliminado.**
+  - `lib/cache.ts`: un solo cliente Redis para caché, límite de solicitudes y consulta de documentos. Antes había tres.
+  - `modules/caja/labels.ts`: nombres de métodos de pago, tipos y estados de documento. Antes había cuatro copias.
+  - `requireRole(actor, roles)` y `CASH_DESK` en `lib/actor.ts`: reemplazan 30 `assert([...].includes(actor.role), 403)` en 20 archivos.
+  - `lib/use-run.ts` (`useRun`): un solo `run` con candado contra doble clic, aviso y recarga para el panel, Gestión, Documentos y Mi perfil. «Mi perfil» ahora avisa con `toast`, como el resto.
+  - `caja/closed-account-document.tsx`: «Emitir para cuenta cerrada» reutiliza `IssueDocument`. Antes era un segundo formulario.
+- **Pruebas.** Nuevas: `notice-sound.test.ts` (unitaria) y `consulta-documento.test.ts` (integración). `perfil.spec` busca el resultado en el aviso.
+- **Verificación:** `typecheck` OK; 377 unitarias; 103 de integración; E2E 31/31.
+
+### 2026-12-08 (tarde) · Claude Code: caja y comprobantes, hamburguesa del panel, Gestión ordenada, sin saltos en portada
+
+- **Comprobantes (errores corregidos).**
+  - Un ticket interno bloqueaba la boleta o factura de la misma cuenta. Ahora: un comprobante fiscal (boleta o factura) y un ticket por cuenta, por separado (409 con mensaje claro si se repite).
+  - Receptor validado en servidor y en pantalla con `customerProblem()` de `@restaurant/contracts` (`fiscal.ts`): RUC con dígito verificador (módulo 11) y razón social para factura; boleta con DNI y nombre obligatorios desde S/ 700 (`BOLETA_ID_THRESHOLD_CENTS`). Error 422 sin consumir correlativo.
+  - IGV de la cuenta (`accountView`) sobre la venta (consumo − descuento); recargo y propina fuera.
+- **Caja.**
+  - El comprobante se emite desde el detalle de la cuenta pagada (`caja/issue-document.tsx`, `GET operations/document-series`); la cuenta queda en pantalla tras saldarla. Filtro «Por cobrar / Pagadas por cerrar».
+  - «Documentos y reembolsos» (`finance-panel.tsx`): tabla con fecha, importe y menú «⋮» (ver, XML, CDR, reintentar, anular con nota de crédito).
+- **Avisos: un solo sistema.** Se retiró el aviso flotante propio del panel (`sync-toast`); los avisos en vivo usan `toast(..., "notice", detalle)`. Los errores de una acción solo se avisan con `toast` (antes salían también en el banner: doble aviso). El banner queda para fallos de carga y sesión vencida.
+- **Panel en celular:** botón hamburguesa (`.workspace-menu-toggle`, ≤ 820 px) que muestra la sección actual y abre `#panel-nav`; se cierra al elegir y con Esc. Se quitó la animación al cambiar de pestaña (parpadeo).
+- **Gestión del restaurante:** cada bloque (`operacion/block.tsx`) tiene título, botón que abre `PanelButton` y lista o tabla con estado vacío. Compras con estado («Por recibir», «Recibida en parte»), recepción con cantidades pendientes y paginación. Las categorías solo se gestionan en Carta (incluido subir/bajar en «⋮»); se borró `category-order.tsx`.
+- **Sin saltos de diseño (CLS 0 en portada, carta, sugerencias y libro, a 1440 y 390 px).** `MenuShowcase` ya no va en `Suspense` (empujaba 430 px); la frase rotativa del carrusel reserva la altura de la más larga; el Libro recibe los datos del establecimiento desde el servidor. «Volver a cargar» de la carta reintenta sin recargar la página.
+- **Reportes:** tabla de pedidos con estado vacío, cifras alineadas, nombres de métodos de pago y carga con esqueleto.
+- **Contenedores:** quedan 6 en ejecución (nginx, web, worker, postgres, redis, backup). Bajar a 5 exigiría reemplazar BullMQ/Redis por una cola en PostgreSQL; no se recomienda ahora.
+- **Desborde en Gestión a 390 px** (con compras registradas la página medía 517 px): `.operation-panel` y `.operation-content` son rejillas y su columna tomaba el ancho de la tabla. Ahora `grid-template-columns: minmax(0, 1fr)`. Toda rejilla nueva que contenga tablas debe llevarlo.
+- **Pruebas:** nuevas `tests/unit/fiscal.test.ts` y `tests/integration/documentos-receptor.test.ts`; `caja.spec` emite un ticket desde la cuenta pagada; `qa-panel` usa la hamburguesa a 390 px.
+- **Verificación:** `typecheck` OK; 374 unitarias; 100 de integración; E2E 31/31; escaneo de secretos sin hallazgos.
+- **Sin commit:** el árbol sigue mezclado con cambios sin confirmar de otro agente.
+
+### 2026-12-08 · Claude Code: un solo Redis, menú «⋮», avisos, selector, categorías y mesas editables
+
+- **Contenedores (producción tenía de más).**
+  - `redis-cache` y `redis-queue` pasan a un solo `redis` (AOF, `noeviction`, volumen `redis_queue_next`). Todas las claves de caché llevan TTL, así que comparten instancia sin riesgo para la cola.
+  - `stack:up` usa `--remove-orphans` y borra el contenedor `migrate` cuando termina.
+  - En el servidor: `npm run stack:up` (o `docker compose up -d --remove-orphans`) retira los dos Redis viejos. Queda así: nginx, web, worker, postgres, redis, backup.
+  - `compose.dev.yml` publica el único Redis en los dos puertos antiguos, para que un `.env` viejo siga funcionando.
+- **Componentes nuevos** en `components/`:
+  - `action-menu.tsx`: patrón *menu button* de WAI-ARIA, sobre `popover`.
+  - `toast.tsx`: `popover="manual"`, se ve encima de las ventanas modales.
+  - `confirm-dialog.tsx`, `reason-dialog.tsx`, `select.tsx`.
+  - Estilos en `styles/controles.css`; en Chrome/Edge la lista del selector usa `appearance: base-select`.
+- **`run(tarea, mensaje?)`** del panel avisa al terminar bien («Cambios guardados.» por omisión; `false` para callar). Antes no había ninguna confirmación: los errores quedaban detrás de las ventanas modales y el usuario no sabía si algo se había creado.
+- **Carta.**
+  - Tabla «Categorías» con número de platos, horario y estado. Desde «⋮» se edita, se ve sus platos y se oculta o muestra.
+  - Filtro de platos por categoría.
+  - Platos con «⋮»: editar, agotar o reponer, retirar (con confirmación) o publicar.
+  - `POST /categories` ahora va en `serial()`, rechaza nombres repetidos sin distinguir mayúsculas (409), coloca la categoría al final (antes todas quedaban en posición 0), audita y emite `category.updated`.
+- **Mesas.**
+  - Vista «Salón» / «Lista» (tabla paginada) y filtro «Desactivadas».
+  - «Editar datos de la mesa» (nombre, zona, asientos) desde «⋮».
+  - A la vista quedan «Abrir atención», «Tomar pedido» y «Liberar mesa» / «Cerrar atención»; QR, código de visita, cuenta, traslado, historial, renovar QR y desactivar van en «⋮».
+  - Renovar QR y desactivar piden confirmación.
+- **Otros errores corregidos.**
+  - Usuarios: el rol cambiaba con solo mover el selector. Ahora se cambia en una ventana, y desactivar una cuenta pide confirmación.
+  - Pedidos: rechazar, cancelar y anular plato usaban `prompt()`; ahora usan `ReasonDialog`, y cancelar y anular van en «⋮».
+  - Operación: los formularios se cierran y se limpian solo si el guardado salió bien. Antes se perdía lo escrito al fallar.
+- **Pruebas.**
+  - Nueva `tests/e2e/acciones-menu.spec.ts`.
+  - `admin`, `catalogo-edicion`, `mozo` y `restaurant` abren ahora «⋮» para las acciones que se movieron.
+  - `avanzado` busca «Cambios guardados.» en el aviso.
+- **Verificación:** `typecheck` OK; 368 unitarias; 98 de integración; E2E 31/31; escaneo de secretos sin hallazgos.
+- **Sin commit:** el árbol mezcla este trabajo con cambios sin confirmar de otro agente (SEO, `cuentas/balance.ts`, `caja/service.ts`, pruebas QA) en los mismos archivos.
+
 
 - **PostgreSQL con mínimo privilegio.**
   - Web y worker usan `POSTGRES_APP_USER` (`restaurant_app`): solo filas, sin DDL, sin `_prisma_migrations`, y `AuditLog` de solo inserción.

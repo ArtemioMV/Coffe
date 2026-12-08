@@ -13,11 +13,13 @@ import { operationalReports, reportCsv } from "@/modules/reportes/service";
 import { documents, documentXml, issueCreditNote, issueDocument, queuePrint, retryDocument, integrationStatus } from "@/modules/caja/documents";
 import { undoItem } from "@/modules/pedidos/undo";
 import { refundPayment } from "@/modules/caja/refunds";
-import { financeData } from "@/modules/caja/finance-data";
+import { documentSeries, financeData } from "@/modules/caja/finance-data";
 import { physicalCount } from "@/modules/inventario/count";
 import { withRequest } from "@/lib/request-context";
 import { diagnostics, retryOutbox } from "@/modules/operacion/diagnostics";
 import { redeemPoints } from "@/modules/caja/loyalty";
+import { lookupDocument } from "@/modules/caja/document-lookup";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +37,8 @@ async function route(request: Request, context: { params: Promise<{ path: string
     if (parts[0] === "items" && parts[2] === "undo" && method === "POST") return json(await undoItem(z.cuid().parse(parts[1]), z.object({ version: z.number().int().min(0) }).parse(await body(request)).version, actor));
     if (path === "count" && method === "POST") return json(await physicalCount(await body(request), request.headers.get("idempotency-key"), actor));
     if (path === "finance" && method === "GET") return json(await financeData(actor));
+    if (path === "document-series" && method === "GET") return json(await documentSeries(actor));
+    if (parts[0] === "lookup" && parts.length === 3 && method === "GET") { await rateLimit(request, "document-lookup", 30); return json(await lookupDocument(parts[1].toUpperCase(), parts[2], actor)); }
     if (parts[0] === "payments" && parts[2] === "refund" && method === "POST") return json(await refundPayment(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor));
     if (path === "documents" && method === "GET") return json(await documents(actor));
     if (parts[0] === "documents" && parts[1] && (parts[2] === "xml" || parts[2] === "cdr") && method === "GET") {

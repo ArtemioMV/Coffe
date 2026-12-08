@@ -11,6 +11,10 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
 
   // El mozo toma un pedido de 2 humitas (S/ 24.00): nace confirmado y suma a la cuenta.
   const table = await (await admin.post("/api/v1/tables", { data: { name: `CJ-${Date.now()}`, zone: "Pruebas", seats: 4 } })).json();
+  // Serie de ticket interno (la semilla no trae series) para emitir el comprobante desde caja.
+  const ticketSeries = `T${Date.now().toString(36).slice(-6).toUpperCase()}`;
+  const seriesCreated = await admin.post("/api/v1/operations/master/series", { data: { type: "TICKET", series: ticketSeries } });
+  expect(seriesCreated.ok(), await seriesCreated.text()).toBe(true);
   expect((await waiter.post(`/api/v1/tables/${table.id}/open`, { data: {} })).status()).toBe(201);
   const menu = await (await waiter.get("/api/v1/menu")).json();
   const humitas = menu.categories.flatMap((c: { products: { name: string }[] }) => c.products).find((p: { name: string }) => p.name === "Humitas de la casa");
@@ -37,13 +41,13 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
   }
   await expect(page.getByText(/Abierto desde/)).toBeVisible();
 
-  // Controles de formulario con un solo tamaño y casillas pequeñas.
+  // Controles de formulario con un solo tamaño: el selector «Por cobrar / Pagadas» mide lo mismo que el buscador.
   const sizes = await page.evaluate(() => ({
-    checkbox: Math.round(document.querySelector<HTMLElement>(".cash-list input[type=checkbox]")!.getBoundingClientRect().height),
+    choice: Math.round(document.querySelector<HTMLElement>(".cash-list .choice")!.getBoundingClientRect().height),
     search: Math.round(document.querySelector<HTMLElement>(".cash-list input[type=search]")!.getBoundingClientRect().height)
   }));
-  expect(sizes.checkbox).toBeLessThanOrEqual(22);
   expect(sizes.search).toBeGreaterThanOrEqual(36);
+  expect(sizes.choice).toBe(sizes.search);
 
   await page.getByPlaceholder("Buscar mesa o pedido").fill(table.name);
   await page.getByRole("button", { name: new RegExp(`Mesa ${table.name}`) }).click();
@@ -65,6 +69,8 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
   await expect(detail.locator(".payment-change-box")).toContainText("S/ 8.00");
   await detail.getByRole("button", { name: "Confirmar pago de S/ 12.00" }).click();
   await expect(detail.locator(".cash-totals .is-due")).toContainText("S/ 12.00");
+  await detail.getByRole("button", { name: "Exacto", exact: true }).click();
+  await expect(detail.getByLabel("Recibido en efectivo (S/)")).toHaveValue("12.00");
 
   // La otra mitad con Yape: exige número de operación.
   await detail.getByText("Yape", { exact: true }).click();
@@ -72,11 +78,27 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
   await detail.getByRole("button", { name: "Confirmar pago de S/ 12.00" }).click();
 
   // Saldada: sale de pendientes y se ve con sus dos pagos al mostrar las pagadas.
-  await expect(page.locator(".cash-accounts").getByRole("button", { name: new RegExp(`Mesa ${table.name}`) })).toHaveCount(0);
-  await page.getByText("Mostrar también las cuentas pagadas sin cerrar").click();
+  // La cuenta recién saldada sigue abierta en pantalla (para emitir su comprobante sin buscarla) y pasa a «Pagadas por cerrar».
+  await expect(detail.locator(".cash-totals .is-due")).toContainText("S/ 0.00");
+  await expect(detail.getByRole("heading", { name: "Comprobante", exact: true })).toBeVisible();
+  const listed = page.locator(".cash-accounts").getByRole("button", { name: new RegExp(`Mesa ${table.name}`) });
+  await page.getByText(/Pagadas por cerrar/).click();
+  await expect(listed).toHaveCount(1);
+  await page.getByText(/^Por cobrar \(/).click();
+  await expect(listed).toHaveCount(0);
+  await page.getByText(/Pagadas por cerrar/).click();
   await page.getByRole("button", { name: new RegExp(`Mesa ${table.name}`) }).click();
   await expect(detail.locator(".cash-payments")).toContainText("Yape · OP-123");
   await expect(detail.locator(".cash-payments")).toContainText("Efectivo");
+
+  // Comprobante desde el propio detalle de la cuenta pagada: el ticket interno no bloquea la boleta posterior.
+  const comprobante = detail.locator(".cash-documents");
+  await comprobante.getByText("Ticket interno", { exact: true }).click();
+  await comprobante.getByRole("button", { name: "Emitir ticket interno", exact: true }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Ticket interno registrado." })).toBeVisible();
+  await expect(comprobante.locator(".cash-document-list")).toContainText(`Ticket interno ${ticketSeries}-1`);
+  await expect(comprobante.getByText("Boleta", { exact: true })).toBeVisible();
+  await expect(comprobante.getByText("Ticket interno", { exact: true })).toHaveCount(0);
 
   // El recobro por platos funciona incluso tras dos correcciones completas del mismo consumo.
   expect((await admin.post("/api/v1/cash/shifts", { data: { opening: "0.00" }, headers: { "Idempotency-Key": crypto.randomUUID() } })).status()).toBe(201);
@@ -94,10 +116,42 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
     await expect(detail.locator(".cash-totals .is-due")).toContainText("S/ 0.00");
   }
 
-  // Cierre de turno con arqueo a ciegas.
+  // El cierre muestra el importe esperado y conserva el resultado para consultas posteriores.
   await page.getByRole("button", { name: "Cerrar turno y arquear" }).click();
+  const countedCash = page.getByRole("spinbutton", { name: "Efectivo contado (S/)" });
+  await expect(countedCash).toHaveAccessibleDescription(/Esperado\s+S\/\s*/);
+  await countedCash.fill("0.00");
+  await page.getByRole("spinbutton", { name: "Yape conciliado (S/)" }).fill("0.00");
   await page.getByRole("button", { name: "Confirmar cierre" }).click();
   await expect(page.getByRole("heading", { name: "Diferencia del arqueo" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Mis arqueos", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Mis arqueos" });
+  await expect(history).toContainText("Con diferencia");
+  await history.getByRole("button", { name: "Ver detalle" }).first().click();
+  await expect(history.getByRole("columnheader", { name: "Esperado" })).toBeVisible();
+  await expect(history.getByRole("columnheader", { name: "Contado" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Escape");
+
+  // Otra pestaña del mismo cajero cierra y abre un turno: el conteo anterior no se puede trasladar.
+  const cashier = await login("caja@restaurante.test");
+  const open = () => cashier.post("/api/v1/cash/shifts", { data: { opening: "10.00" }, headers: { "Idempotency-Key": crypto.randomUUID() } });
+  await openShift.click();
+  await page.getByRole("button", { name: "Cerrar turno y arquear" }).click();
+  await countedCash.fill("10.00");
+  const { shift } = await (await cashier.get("/api/v1/cash/shifts")).json();
+  const close = (id: string, version: number, opening: string) => cashier.post(`/api/v1/cash/shifts/${id}/close`, { data: { version, counted: { EFECTIVO: opening } } });
+  expect((await close(shift.id, shift.version, shift.opening)).status()).toBe(200);
+  const opened = await open();
+  expect(opened.status()).toBe(201);
+  await page.getByRole("button", { name: "Confirmar cierre" }).click();
+  await expect(countedCash).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cerrar turno y arquear" })).toBeVisible();
+  const replacement = await opened.json();
+  expect((await close(replacement.id, replacement.version, replacement.opening)).status()).toBe(200);
+  await cashier.dispose();
 
   await admin.dispose();
   await waiter.dispose();

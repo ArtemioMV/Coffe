@@ -14,12 +14,12 @@ import { viewFor } from "@/modules/pedidos/order-model";
 import { serial } from "@/lib/transaction";
 import { closeTable, openTable, tableList } from "@/modules/mesas/service";
 import { notifications, staffIds, event } from "@/modules/notificaciones/service";
-import { payOrder, ticketData } from "@/modules/caja/service";
+import { paymentBalance, payOrder, ticketData } from "@/modules/caja/service";
 import { googleReviewsEnabled, loadGoogleReviews } from "@/modules/inicio/google-reviews";
 import { socialInput, socialSettings, updateSocial } from "@/modules/social/service";
 import { changeItem } from "@/modules/pedidos/items";
 import { accountView, requestBill, reopenAccount } from "@/modules/cuentas/service";
-import { currentShift, openShift, closeShift } from "@/modules/caja/shifts";
+import { currentShift, openShift, closeShift, shiftHistory } from "@/modules/caja/shifts";
 import { createGuestSession, guestAccount, guestAction, guestSession, guestVisitCode, verifyGuestVisit } from "@/modules/cuentas/guest";
 import { editPendingOrder } from "@/modules/pedidos/edit";
 import { moveAttention } from "@/modules/mesas/transfers";
@@ -80,6 +80,11 @@ async function route(request: Request, context: Context) {
       return json(await guestAction(access, action, request.headers.get("idempotency-key")));
     }
     if (path === "cash/shifts" && method === "GET") return json({ shift: await currentShift(await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])) });
+    if (path === "cash/shifts/history" && method === "GET") {
+      const actor = await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"]);
+      const page = z.coerce.number().int().min(1).max(10000).parse(new URL(request.url).searchParams.get("page") ?? "1");
+      return json(await shiftHistory(actor, page));
+    }
     if (path === "cash/shifts" && method === "POST") return json(await openShift(await body(request), request.headers.get("idempotency-key"), await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])), 201);
     if (parts[0] === "cash" && parts[1] === "shifts" && parts[3] === "close" && method === "POST") return json(await closeShift(z.cuid().parse(parts[2]), await body(request), await requireUser(["ADMIN", "SUPERVISOR", "CASHIER"])));
     if (parts[0] === "accounts" && parts[1]) {
@@ -207,9 +212,19 @@ async function route(request: Request, context: Context) {
       return json({ categories: await db.category.findMany({ orderBy: { position: "asc" } }), products: await db.product.findMany({ orderBy: { name: "asc" }, include: { recipe: true } }), stations: await db.kitchenStation.findMany({ where: { active: true } }) });
     }
     if (path === "categories" && method === "POST") {
-      await requireUser(["ADMIN"]);
-      const data = z.object({ name: z.string().trim().min(2).max(80), position: z.number().int().min(0).default(0) }).parse(await body(request));
-      const result = await db.category.create({ data }); await invalidateMenu(); return json(result, 201);
+      const actor = await requireUser(["ADMIN"]);
+      const data = z.object({ name: z.string().trim().min(2).max(80), position: z.number().int().min(0).optional() }).parse(await body(request));
+      // Nombre único sin distinguir mayúsculas («Bebidas» y «bebidas» serían la misma categoría en la carta).
+      // Sin orden indicado, la nueva va al final (antes todas quedaban en 0 y el orden era arbitrario).
+      const result = await serial(async tx => {
+        assert(!await tx.category.findFirst({ where: { name: { equals: data.name, mode: "insensitive" } } }), 409, `Ya existe la categoría «${data.name}»`);
+        const last = await tx.category.aggregate({ _max: { position: true } });
+        const created = await tx.category.create({ data: { name: data.name, position: data.position ?? (last._max.position ?? -1) + 1 } });
+        await tx.auditLog.create({ data: { actorId: actor.id, action: "category.create", resource: created.id } });
+        await event(tx, "category.updated", "catalog", "Categoría creada", []);
+        return created;
+      });
+      await invalidateMenu(); return json(result, 201);
     }
     if (parts[0] === "product-photos" && parts.length === 2 && method === "GET") {
       return await productPhoto(z.cuid().parse(parts[1]), currentUser);
@@ -233,6 +248,7 @@ async function route(request: Request, context: Context) {
     }
     if (parts[0] === "orders" && parts[1]) {
       const id = z.cuid().parse(parts[1]);
+      if (parts.length === 3 && parts[2] === "payment-balance" && method === "GET") return json(await paymentBalance(id, await requireUser(["ADMIN", "CASHIER"])));
       if (parts.length === 2 && method === "GET") { const actor = await currentUser(); return json({ order: viewFor(await accessibleOrder(id, actor, token(request)), actor, false) }); }
       if (parts[2] === "edit" && method === "POST") return json({ order: await editPendingOrder(id, await body(request), await requireUser(["ADMIN", "WAITER"])) });
       if (parts[2] === "transition" && method === "POST") {

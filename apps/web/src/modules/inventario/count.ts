@@ -1,12 +1,12 @@
 import { Prisma } from "@restaurant/database";
 import { z } from "zod";
 import { assert } from "@/lib/http";
-import type { Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { operation } from "@/modules/operacion/idempotency";
 import { moveStock } from "./operations";
 import { event } from "@/modules/notificaciones/service";
 export async function physicalCount(input: unknown, key: string | null, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "No tienes permiso para ajustar el conteo");
+  requireRole(actor, ["ADMIN", "SUPERVISOR"], "No tienes permiso para ajustar el conteo");
   const data = z.object({ ingredientId: z.cuid(), version: z.number().int().min(0), counted: z.string().regex(/^\d{1,7}(\.\d{1,3})?$/), reason: z.string().trim().min(5).max(300) }).parse(input);
   return operation("inventory.count", data, key, actor, async tx => {
     const ingredient = await tx.ingredient.findUnique({ where: { id: data.ingredientId } });

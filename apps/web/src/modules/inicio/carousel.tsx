@@ -90,10 +90,13 @@ export function Carousel({ slides }: { slides: Slide[] }) {
                 <Heading className="carousel-title">{slide.title}</Heading>
                 <p className="carousel-lead">{slide.text}</p>
                 {i === 0 && (
+                  // Todas las frases ocupan la misma celda: la altura la fija la más larga y el cambio no mueve nada.
                   <div className="carousel-phrase-slot" aria-live="off">
-                    <span key={phraseIdx} className="carousel-rotating-phrase">
-                      {livePhrases[phraseIdx]}
-                    </span>
+                    {livePhrases.map((phrase, p) => (
+                      <span key={p === phraseIdx ? `on-${phraseIdx}` : p} className={`carousel-rotating-phrase${p === phraseIdx ? " is-current" : ""}`} aria-hidden={p !== phraseIdx}>
+                        {phrase}
+                      </span>
+                    ))}
                   </div>
                 )}
                 <div className="carousel-actions">

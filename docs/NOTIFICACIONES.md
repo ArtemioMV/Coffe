@@ -1,6 +1,8 @@
 # Notificaciones y alertas operativas
 
-La aplicación cuenta con bandeja persistente, SSE y consulta de respaldo. Las comandas parciales por estación y el calendario de vencimientos siguen pendientes. [DESARROLLO.md](DESARROLLO.md)
+La aplicación cuenta con bandeja persistente, SSE y consulta de respaldo. Las comandas avanzan por plato y estación. Cocina avisa al mozo asignado al comenzar la preparación y al marcar un plato listo. Al entregar, el cambio también llega a cocina. El cierre de la atención avisa a caja, cocina y al mozo asignado.
+
+El panel vuelve a consultar los datos al reconectar y cada 15 segundos como respaldo. Si falla la consulta inicial de notificaciones, vuelve a intentar abrir la conexión. [DESARROLLO.md](DESARROLLO.md)
 
 ## Eventos
 

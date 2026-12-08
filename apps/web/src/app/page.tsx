@@ -4,17 +4,42 @@ import { Carousel } from "@/modules/inicio/carousel";
 import { Experiences } from "@/modules/inicio/experiences";
 import { MenuShowcase } from "@/modules/inicio/menu-showcase";
 import { Reviews } from "@/modules/inicio/reviews";
-import { restaurantLocality, restaurantMapEmbedUrl, restaurantWazeUrl } from "@/modules/inicio/location";
+import { restaurantDirectionsUrl, restaurantLocality, restaurantMapEmbedUrl, restaurantMapsUrl, restaurantWazeUrl } from "@/modules/inicio/location";
 import { SocialSection } from "@/modules/social/social-section";
 import { slides } from "@/modules/inicio/slides";
-import { brandName } from "@/lib/brand";
+import { brandLogo, brandName } from "@/lib/brand";
+import { origin } from "@/lib/env";
+import { publicMetadata } from "@/lib/seo";
+import { configuredBusiness } from "@/modules/configuracion/service";
+
+export const generateMetadata = () => publicMetadata("/");
+
+async function RestaurantLocation() {
+  const business = await configuredBusiness().catch(() => null);
+  const address = business?.address.trim();
+  const url = new URL("/", origin());
+  const website = { "@type": "WebSite", "@id": `${url}#sitio`, name: brandName, url: url.href, inLanguage: "es-PE" };
+  const restaurant = address && {
+    "@type": "Restaurant", "@id": `${url}#restaurante`, name: brandName, url: url.href,
+    logo: new URL(brandLogo, url).href, menu: new URL("/carta", url).href, sameAs: [restaurantMapsUrl],
+    address: { "@type": "PostalAddress", streetAddress: address, addressLocality: restaurantLocality.split(",")[0], addressCountry: "PE" }
+  };
+  const graph = { "@context": "https://schema.org", "@graph": restaurant ? [website, restaurant] : [website] };
+  return <div>
+    <strong>{brandName}</strong>
+    <p>{restaurantLocality}</p>
+    {address && <p>{address}</p>}
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(graph).replace(/</g, "\\u003c") }} />
+  </div>;
+}
 
 export default function Home() {
   return (
     <>
       <Carousel slides={slides} />
 
-      <Suspense fallback={null}><MenuShowcase /></Suspense>
+      {/* Sin Suspense: si llegaba por streaming, empujaba ~430 px todo lo de abajo (salto de diseño visible). */}
+      <MenuShowcase />
 
       <Experiences />
 
@@ -52,12 +77,10 @@ export default function Home() {
 
         <div className="map-layout">
           <div className="map-info">
-            <div>
-              <strong>{brandName}</strong>
-              <p>{restaurantLocality}</p>
-            </div>
+            <Suspense fallback={<p>{restaurantLocality}</p>}><RestaurantLocation /></Suspense>
             <p className="map-note">Te esperamos para compartir nuestra cocina tradicional en un ambiente campestre.</p>
             <div className="map-directions">
+              <a className="site-text-link" href={restaurantDirectionsUrl}>Cómo llegar con Google Maps</a>
               <a className="site-text-link" href={restaurantWazeUrl}>Cómo llegar con Waze</a>
             </div>
           </div>

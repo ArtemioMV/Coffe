@@ -11,6 +11,8 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(process.cwd(), "../.."),
   poweredByHeader: false,
   devIndicators: false,
+  // Los metadatos usan configuración local rápida. Entrega la canónica en el head inicial, también para rastreadores.
+  htmlLimitedBots: /.*/,
   async headers() {
     return [{ source: "/(.*)", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },

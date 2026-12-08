@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { assert } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
 
 export async function moveAttention(id: string, input: unknown, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "WAITER"].includes(actor.role), 403, "No tienes permiso para trasladar cuentas");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "WAITER"], "No tienes permiso para trasladar cuentas");
   const data = z.object({ targetTableId: z.cuid(), version: z.number().int().min(0), merge: z.boolean().default(false), reason: z.string().trim().min(5).max(300) }).parse(input);
   return serial(async tx => {
     const source = await tx.attention.findUnique({ where: { id } });

@@ -98,11 +98,14 @@
 .steps-cta { text-align: center; margin-top: 1.25rem; }
 
 .carousel-phrase-slot {
-  min-height: 1.65rem;
+  display: grid;
   margin: -.2rem 0 .9rem;
 }
 .carousel-rotating-phrase {
-  display: inline-block;
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  visibility: hidden;
   padding-left: .65rem;
   border-left: 2px solid var(--gold);
   font-family: Georgia, Cambria, "Times New Roman", serif;
@@ -111,6 +114,9 @@
   line-height: 1.4;
   color: inherit;
   opacity: .92;
+}
+.carousel-rotating-phrase.is-current {
+  visibility: visible;
   animation: heroReveal .45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

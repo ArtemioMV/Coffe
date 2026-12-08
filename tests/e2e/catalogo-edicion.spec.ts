@@ -22,7 +22,8 @@ test("editar un plato conserva su publicación y disponibilidad", async ({ page 
     // El plato se creó por la API: recargar la vista para que la lista lo traiga.
     await page.goto("/panel?vista=catalog");
     await page.getByRole("searchbox", { name: "Buscar plato o categoría" }).fill(name);
-    await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: "Editar", exact: true }).click();
+    await page.getByRole("row").filter({ hasText: name }).getByRole("button", { name: `Acciones de ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
     const editor = page.getByRole("dialog", { name: `Editar «${name}»` });
     await editor.getByLabel("Descripción", { exact: true }).fill("Descripción corregida");
     const saved = page.waitForResponse(response => response.url().endsWith(`/api/v1/products/${product.id}`) && response.request().method() === "PATCH");

@@ -2,7 +2,7 @@ import { db, type Prisma } from "@restaurant/database";
 import { z } from "zod";
 import { assert, HttpError } from "@/lib/http";
 import { serial } from "@/lib/transaction";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { invalidateMenu } from "@/modules/catalogo/service";
 import { operation } from "./idempotency";
@@ -23,7 +23,7 @@ export async function reorderCategories(input: unknown, actor: Actor) {
   await invalidateMenu(); return { ok: true };
 }
 export async function managementData(actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR"].includes(actor.role), 403, "No tienes permiso");
+  requireRole(actor, ["ADMIN", "SUPERVISOR"]);
   const [zones, stations, suppliers, purchases, ingredients, preparations, categories, products, users, series] = await Promise.all([
     db.diningZone.findMany({ include: { assignments: true }, orderBy: { position: "asc" } }), db.kitchenStation.findMany(), db.supplier.findMany(),
     db.purchase.findMany({ include: { lines: true, supplier: true }, orderBy: { createdAt: "desc" }, take: 100 }), db.ingredient.findMany(), db.preparationRecipe.findMany(),

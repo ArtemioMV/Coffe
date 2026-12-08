@@ -21,28 +21,31 @@ type StationFilter = string;
 const matches = (text: string, query: string) =>
   text.toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es"));
 
-export function Menu({ tableToken }: { tableToken: string }) {
+export function Menu({ tableToken, initialCategories }: { tableToken: string; initialCategories?: Category[] }) {
   const router = useRouter();
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(initialCategories ?? []);
   const [table, setTable] = useState<TableInfo | null>(null);
   const [selected, setSelected] = useState(ALL);
   const [station, setStation] = useState<StationFilter>("ALL");
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCategories === undefined);
   const [busy, setBusy] = useState(false);
   const [guestReady, setGuestReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const sessionKey = useRef("");
   const products = categories.flatMap(c => c.products);
   const staff = Boolean(table?.open && table.mine);
   const cart = useCart(`restaurant-cart:${tableToken || "browse"}`, products);
 
   useEffect(() => {
+    if (initialCategories !== undefined) return;
     api<{ categories: Category[] }>("menu")
       .then(r => setCategories(r.categories))
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
-
+  }, [initialCategories]);
+  useEffect(() => {
     if (tableToken) {
       api<TableInfo>(`tables/resolve/${encodeURIComponent(tableToken)}`)
         .then(async result => {
@@ -58,7 +61,13 @@ export function Menu({ tableToken }: { tableToken: string }) {
         })
         .catch(e => setError(e.message));
     }
-  }, [tableToken]);
+  }, [tableToken, attempt]);
+  /** Reintenta sin recargar la página: vuelve a pedir la carta y la mesa; el pedido en curso se conserva. */
+  function retry() {
+    setError("");
+    api<{ categories: Category[] }>("menu").then(r => setCategories(r.categories)).catch(e => setError(e.message)).finally(() => setLoading(false));
+    setAttempt(a => a + 1);
+  }
   useEffect(() => {
     const load = () => api<{ categories: Category[] }>("menu").then(r => setCategories(r.categories)).catch(() => {});
     const stream = new EventSource("/api/v1/events?catalog=1");
@@ -171,7 +180,7 @@ export function Menu({ tableToken }: { tableToken: string }) {
       {error && (
         <div role="alert" className="error-banner banner-row">
           <span>{error}</span>
-          <Button variant="ghost" onClick={() => location.reload()}>
+          <Button variant="ghost" onClick={retry}>
             Volver a cargar
           </Button>
         </div>
@@ -236,7 +245,7 @@ export function Menu({ tableToken }: { tableToken: string }) {
                     key={p.id}
                     product={p}
                     quantity={cart.quantityOf(p.id)}
-                    disabled={busy}
+                    disabled={busy || !cart.ready}
                     onAdd={ids => cart.configure(p.id, ids)}
                   />
                 ))}

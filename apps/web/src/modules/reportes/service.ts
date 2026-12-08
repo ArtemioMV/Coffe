@@ -2,10 +2,10 @@ import { db, Prisma } from "@restaurant/database";
 import { z } from "zod";
 import { cents, decimal } from "@restaurant/contracts";
 import { assert } from "@/lib/http";
-import { type Actor } from "@/lib/actor";
+import { type Actor, requireRole } from "@/lib/actor";
 
 export async function operationalReports(input: unknown, actor: Actor) {
-  assert(["ADMIN", "SUPERVISOR", "CASHIER"].includes(actor.role), 403, "No tienes permiso para reportes");
+  requireRole(actor, ["ADMIN", "SUPERVISOR", "CASHIER"], "No tienes permiso para reportes");
   const data = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(input);
   const from = new Date(`${data.from}T05:00:00Z`), until = new Date(new Date(`${data.to}T05:00:00Z`).getTime() + 86400000);
   assert(Number.isFinite(from.getTime()) && Number.isFinite(until.getTime()) && until > from && until.getTime() - from.getTime() <= 93 * 86400000, 422, "Elige un rango válido de hasta 93 días");

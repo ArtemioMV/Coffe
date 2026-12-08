@@ -73,14 +73,16 @@ test("compras, extras, zonas, PIN, reportes y PWA utilizables", async ({ browser
     const page = await browser.newPage({ baseURL, storageState: await admin.storageState(), viewport: { width: 390, height: 844 } });
     try {
       await page.goto("/panel?vista=operations");
-      await expect(page.getByRole("heading", { name: "Registrar compra", exact: true })).toBeVisible();
+      // Registrar compra abre su panel lateral; la lista de compras queda a la vista.
+      await expect(page.getByRole("button", { name: "Registrar compra", exact: true })).toBeVisible();
       await expect(page.getByText(`Proveedor ${stamp}`, { exact: true }).first()).toBeVisible();
       await page.getByRole("button", { name: "Zonas, estaciones y plano", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Plano de mesas", exact: true })).toBeVisible();
       await page.getByRole("button", { name: `Mesa ${table.name}`, exact: true }).click();
       await page.getByLabel("Posición X", { exact: true }).fill("100");
       await page.getByRole("button", { name: "Guardar plano", exact: true }).click();
-      await expect(page.getByText("Cambios guardados.", { exact: true })).toBeVisible();
+      // El resultado se avisa en la capa de avisos (también visible encima de ventanas abiertas).
+      await expect(page.locator(".toast").filter({ hasText: "Cambios guardados." })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       expect((await admin.get(`/api/v1/operations/reports.csv?from=${today}&to=${today}`)).headers()["content-type"]).toContain("text/csv");
