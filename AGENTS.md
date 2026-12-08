@@ -97,6 +97,23 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-08 (revisión) · Claude Code: un solo lugar para cobrar, un solo saldo y formularios del mismo tamaño
+
+- **Pedidos → Caja.** Había dos formas de cobrar: Caja (turno, IGV, división, vuelto, comprobante) y un formulario reducido dentro de cada tarjeta de «Pedidos». Ahora solo se cobra en Caja.
+  - Pedidos y el detalle de la mesa muestran «Cobrar en caja», que abre Caja con esa cuenta ya elegida (`onCollect` en `panel.tsx`; también por URL `?vista=cash&cuenta=<atención>`).
+  - Solo para ADMIN y CASHIER, y si el rol tiene la sección Caja.
+  - `PaymentForm` perdió su modo plegable, que no tenía otro uso.
+- **Saldo de la cuenta.** El navegador lo calculaba con cuatro fórmulas distintas (Caja, Pedidos, detalle de mesa y el «resuelto» que habilita Liberar mesa). Ahora usa una sola, `accountTotals()` en `modules/cuentas/account-due.ts`, espejo de `accountBalance` del servidor.
+  - Diferencias que corrige: el descuento ya no deja el saldo por debajo de cero (el servidor lo topa en el consumo), y Mesas cuenta los pagos de comandas anuladas después.
+  - Prueba: `tests/unit/saldo-cuenta.test.ts`.
+- **Formularios.** Una auditoría temporal abrió todos los formularios del panel: había formularios cortos en panel lateral y otros en ventana, sin criterio. Además, Configuración (17 campos) y Redes sociales estaban a la vista.
+  - Ahora hay tres tamaños: `modal` (448 px, formularios cortos), lateral (480 px, largos) y `wide` (704 px, tablas).
+  - Configuración (`operacion/restaurant-settings.tsx`) y Redes (`social/admin-social.tsx`) muestran un resumen; se editan en el panel lateral, agrupado por tema.
+  - Regla en la skill `diseno-campestre` («Tamaño del formulario»).
+- **Otros.** La pestaña activa de Gestión perdía el texto al pasar el ratón (`controles.css`). Las casillas de permisos estaban muy separadas.
+- **Pruebas.** `restaurant.spec` comprueba que «Cobrar en caja» abre Caja con la cuenta; `social.spec` abre «Editar redes».
+- **Verificación:** `typecheck` OK; 389 unitarias; 108 de integración; E2E 33/33.
+
 ### 2026-12-08 (cierre) · Claude Code: permisos por rol y portada editable (pendientes 3 y 4 del 2026-12-05)
 
 - **Permisos por rol** (Panel → Usuarios → «Permisos por rol»).

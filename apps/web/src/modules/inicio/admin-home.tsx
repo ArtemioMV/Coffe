@@ -124,7 +124,7 @@ export function AdminHome({ run, busy }: { run: Run; busy: boolean }) {
       </Block>
 
       <Block title="Horario y medios de pago" note="Se muestran en «Ubícanos» solo si los llenas. Escribe solo datos confirmados del local." actions={
-        <PanelButton label="Editar horario y pagos" title="Horario y medios de pago">
+        <PanelButton label="Editar horario y pagos" title="Horario y medios de pago" modal>
           {close => (
             <form onSubmit={e => saveVisit(e, close)}>
               <label>Horario de atención (una línea por grupo de días, hasta 7)<textarea name="hours" rows={4} placeholder="Martes a domingo: 9:00 a 18:00" defaultValue={data.hours.join("\n")} /></label>

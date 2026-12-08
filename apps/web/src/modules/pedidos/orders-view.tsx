@@ -11,20 +11,11 @@ import { ReasonDialog } from "@/components/reason-dialog";
 import { KitchenBoard } from "@/modules/pedidos/kitchen-board";
 import { PendingEdit } from "@/modules/pedidos/pending-edit";
 import { AccountTools } from "@/modules/caja/account-tools";
-import { PaymentForm } from "@/modules/caja/payment-form";
+import { accountKey, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 import { Pagination, usePaged } from "@/components/pagination";
 import { UndoButton } from "@/modules/pedidos/undo-button";
 
-const BILLABLE = ["PENDING", "PREPARING", "READY", "DELIVERED"];
-
-function accountDueCents(group: Order[]) {
-  const [first] = group;
-  if (!first) return 0;
-  const billable = group.filter(o => BILLABLE.includes(o.status));
-  if (!billable.length) return 0;
-  const adjustments = cents(first.accountTip ?? "0") - cents(first.accountDiscount ?? "0");
-  return Math.max(0, billable.reduce((sum, o) => sum + cents(o.total) - cents(o.paid), 0) + adjustments);
-}
+const accountDueCents = (group: Order[]) => accountTotals(group).due;
 
 const limaDateFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/Lima",
@@ -37,7 +28,7 @@ function isTodayLima(iso: string) {
   return limaDateFormatter.format(new Date(iso)) === limaDateFormatter.format(new Date());
 }
 
-export function OrdersView({ orders, tables = [], user, run, busy }: { orders: Order[]; tables?: Table[]; user: User; run: Run; busy: boolean }) {
+export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: { orders: Order[]; tables?: Table[]; user: User; run: Run; busy: boolean; onCollect?: (accountKey: string) => void }) {
   const [filter, setFilter] = useState(user.role === "CASHIER" ? "unpaid" : "active");
   const kitchenView = user.role === "KITCHEN";
   // Acción que necesita motivo (rechazar, cancelar, anular): se pide en una ventana en lugar de prompt().
@@ -216,10 +207,10 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
   function renderAccount(group: Order[]) {
     const [first] = group;
     const multi = group.length > 1;
-    const billable = group.filter(o => BILLABLE.includes(o.status));
-    const adjustments = cents(first.accountTip ?? "0") - cents(first.accountDiscount ?? "0");
-    const total = ((multi ? billable : group).reduce((sum, o) => sum + cents(o.total), 0) + adjustments) / 100;
-    const dueCents = accountDueCents(group);
+    const account = accountTotals(group);
+    // Un pedido aún sin confirmar no suma a la cuenta, pero el mozo necesita ver su importe.
+    const total = (account.billable.length ? account.total : group.reduce((sum, o) => sum + cents(o.total), 0)) / 100;
+    const dueCents = account.due;
     const due = dueCents / 100;
     return (
       <article key={first.accountId} className={`order-card ${group.some(o => o.status === "READY") ? "order-ready" : ""}`}>
@@ -282,8 +273,11 @@ export function OrdersView({ orders, tables = [], user, run, busy }: { orders: O
             <Button asChild variant="outline"><Link href={`/pedido/${first.id}`}>Ver seguimiento</Link></Button>
           )}
         </div>
-        {["ADMIN", "CASHIER"].includes(user.role) && due > 0.004 && (
-          <PaymentForm orderId={first.id} dueCents={dueCents} run={run} busy={busy} />
+        {/* Se cobra en un solo lugar: Caja (turno, detalle con IGV, división, vuelto y comprobante). */}
+        {onCollect && ["ADMIN", "CASHIER"].includes(user.role) && dueCents > 0 && (
+          <div className="order-actions">
+            <Button className="button-primary" onClick={() => onCollect(accountKey(first))}>Cobrar en caja · {money(due)}</Button>
+          </div>
         )}
       </article>
     );

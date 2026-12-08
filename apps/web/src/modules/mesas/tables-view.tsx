@@ -4,26 +4,26 @@ import Link from "next/link";
 import { Armchair, ClipboardList, Printer, Users } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { mutation, type Order, type Run, type Table, type User } from "@/lib/client";
-import { cents, money, statusLabels } from "@restaurant/contracts";
+import { money, statusLabels } from "@restaurant/contracts";
 import { PanelButton } from "@/components/side-panel";
 import { Select } from "@/components/select";
 import { Pagination, usePaged } from "@/components/pagination";
+import { accountKey, accountTotals } from "@/modules/cuentas/account-due";
 import { TableForm, TableMenu, canCloseTable, closeLabel, closeTable, tableRights } from "./table-menu";
 
-type Props = { tables: Table[]; orders: Order[]; user: User; run: Run; busy: boolean; initialTableId?: string | null; onSelect?: (id: string) => void };
+type Props = { tables: Table[]; orders: Order[]; user: User; run: Run; busy: boolean; initialTableId?: string | null; onSelect?: (id: string) => void; onCollect?: (accountKey: string) => void };
 
 type State = "libre" | "atencion" | "inactiva";
 const stateLabel: Record<State, string> = { libre: "Libre", atencion: "En atención", inactiva: "Desactivada" };
 const stateOf = (table: Table): State => (!table.active ? "inactiva" : table.attentions[0] ? "atencion" : "libre");
-const BILLABLE = ["PENDING", "PREPARING", "READY", "DELIVERED"];
 
 /** Entregas y saldo al día: requisito para cerrar la atención (el servidor lo vuelve a comprobar). */
 function resolvedFor(orders: Order[]) {
   return orders.every(o => ["CANCELLED", "REJECTED", "DELIVERED"].includes(o.status))
-    && orders.reduce((s, o) => s + (["CANCELLED", "REJECTED"].includes(o.status) ? 0 : cents(o.total)) - cents(o.paid), 0) + cents(orders[0]?.accountTip ?? "0") - cents(orders[0]?.accountDiscount ?? "0") === 0;
+    && accountTotals(orders).due === 0;
 }
 
-export function TablesView({ tables, orders, user, run, busy, initialTableId = null, onSelect }: Props) {
+export function TablesView({ tables, orders, user, run, busy, initialTableId = null, onSelect, onCollect }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(initialTableId);
   const [stateFilter, setStateFilter] = useState<"all" | State>("all");
   const [zoneFilter, setZoneFilter] = useState<string>("all");
@@ -116,7 +116,7 @@ export function TablesView({ tables, orders, user, run, busy, initialTableId = n
                   <p className="mesa-detail-meta"><Users size={15} aria-hidden /> {selected.seats} {selected.seats === 1 ? "asiento" : "asientos"} <span>· {selected.zone}</span></p>
                   {selected.attentions[0] && <p className="mesa-detail-meta">Mozo: {selected.attentions[0].waiter.name}</p>}
                   {selected.attentions[0] && <p className="mesa-detail-meta">Cuenta: {({ OPEN: "Abierta", BILL_REQUESTED: "Por pagar", PAID: "Pagada", CLOSED: "Cerrada" } as Record<string, string>)[selected.attentions[0].status]}</p>}
-                  <TableOrders orders={selectedOrders} />
+                  <TableOrders orders={selectedOrders} onCollect={["ADMIN", "CASHIER"].includes(user.role) ? onCollect : undefined} />
                   <PrimaryAction table={selected} user={user} run={run} busy={busy} resolved={resolvedFor(selectedOrders)} />
                 </aside>
               </div>
@@ -183,7 +183,7 @@ function TablesList({ tables, all, ordersOf, user, run, busy }: { tables: Table[
 }
 
 /** Pedidos de la atención: cada pedido con sus comandas, saldo exacto y acceso directo a precuenta. */
-function TableOrders({ orders }: { orders: Order[] }) {
+function TableOrders({ orders, onCollect }: { orders: Order[]; onCollect?: (accountKey: string) => void }) {
   const accounts = [...new Set(orders.map(o => o.accountId))].map(id =>
     orders.filter(o => o.accountId === id).sort((a, b) => a.round - b.round)
   );
@@ -191,8 +191,7 @@ function TableOrders({ orders }: { orders: Order[] }) {
     <section className="mesa-orders" aria-label="Pedidos de la atención">
       <h3><ClipboardList size={17} aria-hidden /> Pedidos de la atención</h3>
       {accounts.length ? accounts.map(group => {
-        const billable = group.filter(o => BILLABLE.includes(o.status));
-        const due = billable.length ? Math.max(0, billable.reduce((sum, o) => sum + cents(o.total) - cents(o.paid), 0) - cents(group[0].accountDiscount ?? "0") + cents(group[0].accountTip ?? "0")) : 0;
+        const { billable, due } = accountTotals(group);
         return (
           <article key={group[0].accountId} className="mesa-account">
             <div className="mesa-order-heading">
@@ -219,6 +218,9 @@ function TableOrders({ orders }: { orders: Order[] }) {
                   <Link className="text-link mesa-ticket-link" href={`/panel/ticket/${group[0].id}?tipo=precuenta`}>
                     <Printer size={13} aria-hidden /> Precuenta
                   </Link>
+                )}
+                {onCollect && due > 0 && (
+                  <Button className="button-primary" onClick={() => onCollect(accountKey(group[0]))}>Cobrar en caja</Button>
                 )}
               </div>
             )}

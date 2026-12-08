@@ -13,6 +13,7 @@ import { methodLabel } from "./labels";
 import { EqualSplit } from "./equal-split";
 import { IssueDocument, type AccountDocument } from "./issue-document";
 import { Pagination, usePaged } from "@/components/pagination";
+import { accountKey, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 
 type AccountDetail = {
   id: string; status: string; version: number; tableName: string;
@@ -23,8 +24,6 @@ type AccountDetail = {
   documents: AccountDocument[];
 };
 
-/** Comandas que suman a la cuenta: confirmadas y no anuladas. */
-const BILLABLE = ["PENDING", "PREPARING", "READY", "DELIVERED"];
 const statusText: Record<string, string> = { OPEN: "En consumo", BILL_REQUESTED: "Pidió la cuenta", PAID: "Pagada", CLOSED: "Cerrada" };
 
 type Summary = { key: string; attentionId?: string | null; tableName: string; number: number; status: string; since: string; total: number; due: number; awaiting: number; orders: Order[] };
@@ -33,21 +32,17 @@ type Summary = { key: string; attentionId?: string | null; tableName: string; nu
 function summarize(orders: Order[]): Summary[] {
   const groups = new Map<string, Order[]>();
   for (const order of orders) {
-    const key = order.attentionId || order.accountId;
+    const key = accountKey(order);
     groups.set(key, [...(groups.get(key) ?? []), order]);
   }
   return [...groups.entries()].map(([key, list]) => {
     const sorted = [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const first = sorted[0];
-    const billable = sorted.filter(o => BILLABLE.includes(o.status));
-    const adjust = cents(first.accountTip ?? "0") - cents(first.accountDiscount ?? "0");
-    const consumption = billable.reduce((sum, o) => sum + cents(o.total), 0);
-    const paid = sorted.reduce((sum, o) => sum + cents(o.paid), 0);
-    const total = billable.length ? consumption + adjust : 0;
+    const { total, paid, due } = accountTotals(sorted);
     return {
       key, attentionId: first.attentionId, tableName: first.tableName, number: first.accountNumber,
       status: first.accountStatus ?? (total > 0 && paid >= total ? "PAID" : "OPEN"),
-      since: first.createdAt, total, due: Math.max(total - paid, 0),
+      since: first.createdAt, total, due,
       awaiting: sorted.filter(o => o.status === "AWAITING_WAITER").length, orders: sorted
     };
   });
@@ -57,11 +52,12 @@ function summarize(orders: Order[]): Summary[] {
  * Pantalla de caja (ARQUITECTURA_RESTAURANTE §13.5): turno, cuentas por cobrar ordenadas por espera,
  * detalle con descuentos, recargo e IGV, cobro mixto con vuelto, división, precuenta y documentos.
  */
-export function CashDesk({ orders, user, run, busy, refresh = 0 }: { orders: Order[]; user: User; run: Run; busy: boolean; refresh?: number }) {
+export function CashDesk({ orders, user, run, busy, refresh = 0, initialAccount = null }: { orders: Order[]; user: User; run: Run; busy: boolean; refresh?: number; initialAccount?: string | null }) {
   const [shiftOpen, setShiftOpen] = useState<boolean | null>(null);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"due" | "paid">("due");
-  const [selected, setSelected] = useState<string | null>(null);
+  // «Cobrar en caja» desde Pedidos o Mesas llega con la cuenta ya elegida.
+  const [selected, setSelected] = useState<string | null>(initialAccount);
 
   const all = useMemo(() => summarize(orders).filter(a => a.status !== "CLOSED"), [orders]);
   const isDue = (a: Summary) => a.due > 0 || a.status === "BILL_REQUESTED";
@@ -236,7 +232,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
           ? <p className="info-banner">Abre tu turno de caja (arriba) para registrar cobros.</p>
           : <>
               <EqualSplit dueCents={dueCents} onPick={amount => setPreset({ amount, nonce: Date.now() })} />
-              <PaymentForm orderId={payTarget.id} dueCents={dueCents} run={run} busy={busy} inline preset={preset} />
+              <PaymentForm orderId={payTarget.id} dueCents={dueCents} run={run} busy={busy} preset={preset} />
             </>
       )}
 

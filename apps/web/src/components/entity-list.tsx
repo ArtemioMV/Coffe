@@ -40,7 +40,7 @@ export function EntityList<T>({ items, getKey, getLabel, getName, render, entity
         ))}
       </ul>
       <Pagination {...paged} onPage={paged.setPage} label={plural ?? `${entity}s`} />
-      <SidePanel open={Boolean(current)} onClose={close} title={`${action} ${entity}`}>
+      <SidePanel open={Boolean(current)} onClose={close} title={`${action} ${entity}`} modal>
         {current && render(current, close)}
       </SidePanel>
     </>

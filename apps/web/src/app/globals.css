@@ -65,9 +65,17 @@ label:has(> input[type="checkbox"]:disabled), label:has(> input[type="radio"]:di
 .choice-group .choice:has(input:focus-visible) { outline: 2px solid var(--carmine); outline-offset: 2px; }
 /* Permisos por rol (Usuarios): una columna por rol con sus secciones. */
 .permissions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .8rem; margin: 0 0 .85rem; }
-.permissions-role { display: grid; gap: .35rem; align-content: start; margin: 0; padding: .6rem .8rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
+.permissions-role label { margin-bottom: 0; }
+.permissions-role { display: grid; gap: 0; align-content: start; margin: 0; padding: .6rem .8rem .75rem; border: 1px solid var(--line); border-radius: 8px; }
 .permissions-role legend { padding: 0 .3rem; font-size: .8125rem; font-weight: 600; color: var(--ink-secondary); }
 .permissions-role small { color: var(--muted); }
+/* Configuración del restaurante: grupos del formulario y resumen a la vista. */
+.settings-group { display: grid; gap: 0; margin: 0 0 1rem; padding: .6rem .8rem .2rem; border: 1px solid var(--line); border-radius: 8px; }
+.settings-group legend { padding: 0 .3rem; font-size: .8125rem; font-weight: 600; color: var(--ink-secondary); }
+.settings-summary { display: grid; gap: .35rem; margin: 0; }
+.settings-summary > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .75rem; }
+.settings-summary dt { color: var(--muted); }
+.settings-summary dd { margin: 0; }
 /* Cuadrícula de campos: columnas automáticas; los campos se alinean abajo aunque una etiqueta ocupe dos líneas. */
 .form-grid.form-grid-inline { grid-template-columns: minmax(0, 18rem) auto; justify-content: start; align-items: end; }
 .form-grid > .button, .form-grid-inline > .button { margin-bottom: .85rem; }
@@ -239,8 +247,6 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .station-label { display: block; font-size: .75rem; color: var(--muted); }
 .item-instruction, .order-notes { margin: .45rem 0 0; padding: .4rem .6rem; background: var(--gold-light); border-left: 3px solid var(--gold-deep); font-size: .82rem; color: #5c3f10; }
 .order-actions { margin-top: .75rem; }
-.payment-form { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--line); }
-.payment-form form { margin-top: .6rem; }
 .qr-sheet { text-align: center; }
 .qr-sheet img { display: block; margin: .75rem auto; }
 

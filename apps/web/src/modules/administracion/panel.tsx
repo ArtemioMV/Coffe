@@ -45,7 +45,7 @@ const icons = {
   profile: UserRound
 };
 
-type PanelProps = { initialUser?: User | null; initialTab?: string; initialTableId?: string };
+type PanelProps = { initialUser?: User | null; initialTab?: string; initialTableId?: string; initialAccount?: string };
 
 function remember(params: Record<string, string | null>) {
   const url = new URL(location.href);
@@ -56,14 +56,22 @@ function remember(params: Record<string, string | null>) {
   history.replaceState(history.state, "", url);
 }
 
-export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = {}) {
+export function Panel({ initialUser, initialTab, initialTableId, initialAccount }: PanelProps = {}) {
   const [user, setUser] = useState<User | null>(initialUser ?? null);
   const [booted, setBooted] = useState(initialUser !== undefined);
   // Sin vista en la URL se abre la primera pestaña del rol (caja para el cajero).
   const [tab, setTabState] = useState(initialTab && initialTab in tabLabels ? initialTab : "");
+  // Cuenta que Caja abre seleccionada (al venir de «Cobrar en caja» en Pedidos o Mesas).
+  const [cashAccount, setCashAccount] = useState<string | null>(initialAccount ?? null);
   const setTab = (next: string) => {
     setTabState(next);
-    remember({ vista: next, mesa: null });
+    setCashAccount(null);
+    remember({ vista: next, mesa: null, cuenta: null });
+  };
+  const collect = (account: string) => {
+    setCashAccount(account);
+    setTabState("cash");
+    remember({ vista: "cash", mesa: null, cuenta: account });
   };
   const [orders, setOrders] = useState<Order[]>([]);
   const [tables, setTables] = useState<Table[]>([]);
@@ -264,6 +272,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
 
   // Una vista de la URL que no corresponde al rol cae en la primera disponible.
   const activeTab = tabs.includes(tab) ? tab : tabs[0];
+  const onCollect = tabs.includes("cash") ? collect : undefined;
 
   // Un aviso ya resuelto (p. ej. «por confirmar» después de confirmar) no cuenta como pendiente.
   const unread = notices.filter(n => !n.readAt && !n.acknowledgedAt).length;
@@ -410,9 +419,9 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
 
         <div key={activeTab} className="workspace-stage">
         {activeTab === "cash" && dataStatus === "loading" && <SkeletonCards count={3} label="Cargando caja…" />}
-        {activeTab === "cash" && lastSync && <CashDesk orders={orders} user={user} run={run} busy={busy} refresh={dataRevision} />}
+        {activeTab === "cash" && lastSync && <CashDesk orders={orders} user={user} run={run} busy={busy} refresh={dataRevision} initialAccount={cashAccount} />}
         {activeTab === "orders" && dataStatus === "loading" && <SkeletonCards count={4} label="Cargando pedidos…" />}
-        {activeTab === "orders" && dataStatus === "ready" && <OrdersView orders={orders} tables={tables} user={user} run={run} busy={busy} />}
+        {activeTab === "orders" && dataStatus === "ready" && <OrdersView orders={orders} tables={tables} user={user} run={run} busy={busy} onCollect={onCollect} />}
         {activeTab === "tables" && (
           <TablesView
             tables={tables}
@@ -422,6 +431,7 @@ export function Panel({ initialUser, initialTab, initialTableId }: PanelProps = 
             busy={busy}
             initialTableId={initialTableId}
             onSelect={id => remember({ mesa: id })}
+            onCollect={onCollect}
           />
         )}
         {activeTab === "catalog" && <CatalogView run={run} refresh={refresh} busy={busy} />}

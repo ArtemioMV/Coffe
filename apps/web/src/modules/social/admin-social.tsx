@@ -3,6 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@restaurant/ui";
 import { api, mutation } from "@/lib/client";
+import { PanelButton } from "@/components/side-panel";
+import { Block } from "@/modules/operacion/block";
 import type { SocialLinks, SocialSettings } from "./links";
 
 const fields = [
@@ -45,7 +47,7 @@ export function AdminSocial({ busy, onError, run }: {
     return () => { active = false; };
   }, [loadStatus, onError]);
 
-  function save(event: FormEvent<HTMLFormElement>) {
+  function save(event: FormEvent<HTMLFormElement>, close: () => void) {
     event.preventDefault();
     if (!settings) return;
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -53,17 +55,19 @@ export function AdminSocial({ busy, onError, run }: {
       const result = await mutation<{ settings: SocialSettings }>("admin/social", { ...values, version: settings.version }, "PUT");
       setSettings(result.settings);
       setSaved(true);
+      close();
     });
   }
 
   if (loadStatus === "error") return <Button type="button" onClick={() => setLoadStatus("loading")}>Reintentar carga</Button>;
   if (!settings) return <p role="status">Cargando redes sociales…</p>;
 
+  const filled = fields.filter(([key]) => settings[key]).map(([, label]) => label);
   return (
-    <section className="surface">
-      <h2>Perfiles y publicaciones de portada</h2>
-      <p>Pega enlaces públicos de tus redes para cambiar las publicaciones mostradas en la portada (posts de Facebook, videos de TikTok o reels de Instagram).</p>
-      <form className="form-grid" onSubmit={save} onChange={() => setSaved(false)} key={settings.version}>
+    <Block title="Redes sociales" note="Perfiles y publicaciones públicas que se muestran en la portada." actions={
+      <PanelButton label="Editar redes" title="Redes sociales" description="Pega enlaces públicos: posts de Facebook, videos de TikTok o reels de Instagram.">
+        {close => (
+      <form onSubmit={e => save(e, close)} onChange={() => setSaved(false)} key={settings.version}>
         {fields.map(([key, label]) => {
           const isMulti = key === "facebook" || key === "instagramPost" || key === "tiktokVideo";
           return (
@@ -93,9 +97,14 @@ export function AdminSocial({ busy, onError, run }: {
         })}
         <div className="order-actions">
           <Button type="submit" className="button-primary" disabled={busy}>Guardar redes sociales</Button>
+          <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
         </div>
       </form>
-      <p role="status">{saved ? "Redes sociales guardadas." : ""}</p>
-    </section>
+        )}
+      </PanelButton>
+    }>
+      <p className="small-note">{filled.length ? `Configurado: ${filled.join(", ")}.` : "Sin redes configuradas: la portada no muestra la sección de redes."}</p>
+      <p role="status" className="small-note">{saved ? "Redes sociales guardadas." : ""}</p>
+    </Block>
   );
 }

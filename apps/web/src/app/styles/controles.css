@@ -16,7 +16,8 @@
 .action-menu-item:disabled { color: var(--muted); cursor: not-allowed; }
 /* Subpestañas de una sección (Gestión): la activa en granate, como el menú lateral. */
 .subtabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
-.subtabs .button[aria-pressed="true"] { background: var(--carmine); border-color: var(--carmine); color: #fff; }
+/* También en :hover: la regla general de .button-outline pinta el texto de carmín y lo volvía invisible sobre el fondo carmín. */
+.subtabs .button[aria-pressed="true"], .subtabs .button[aria-pressed="true"]:hover:not(:disabled) { background: var(--carmine); border-color: var(--carmine); color: #fff; }
 /* Fila de tabla o lista con su menú a la derecha. */
 .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; }
 

@@ -22,7 +22,7 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
   const preparations = data.ingredients.filter(i => i.isPreparation);
   return <>
     <Block title="Proveedores" actions={
-      <PanelButton label="Agregar proveedor" title="Nuevo proveedor">
+      <PanelButton label="Agregar proveedor" title="Nuevo proveedor" modal>
         {close => <OperationForm onDone={close} title="Proveedor" submitLabel="Guardar proveedor" path="master/supplier" execute={execute} fields={[{ name: "name", label: "Nombre del proveedor", required: true }, { name: "document", label: "RUC o documento" }, { name: "contact", label: "Contacto (teléfono o correo)" }]} />}
       </PanelButton>
     }>
@@ -63,7 +63,7 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
 
     <Block title="Producción y conteo" note={hasIngredients ? "Lotes de preparaciones propias (salsas, masas…), su receta por unidad y el conteo físico del almacén." : NEEDS_INGREDIENTS}
       actions={hasIngredients && <>
-        <PanelButton label="Lote de preparación" title="Registrar lote de preparación" description="Descuenta los insumos de su subreceta y suma la preparación al inventario.">
+        <PanelButton label="Lote de preparación" title="Registrar lote de preparación" description="Descuenta los insumos de su subreceta y suma la preparación al inventario." modal>
           {close => preparations.length
             ? <OperationForm onDone={close} title="Lote de preparación" submitLabel="Registrar lote" path="production" execute={execute} fields={[{ name: "preparationId", label: "Preparación", required: true, options: preparations.map(i => ({ value: i.id, label: `${i.name} (${i.unit})` })) }, { name: "quantity", label: "Cantidad producida", type: "number", min: "0.001", step: "0.001", required: true }, { name: "reason", label: "Motivo o lote", required: true }]} />
             : <p className="info-banner">Aún no hay preparaciones: define primero la subreceta de un insumo propio.</p>}
@@ -71,7 +71,7 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
         <PanelButton label="Subreceta" title="Subreceta por unidad producida" description="Qué insumos consume producir una unidad de la preparación." wide>
           {close => <RecipePreparation data={data} execute={execute} close={close} />}
         </PanelButton>
-        <PanelButton label="Conteo físico" title="Conteo físico" description="Ajusta el saldo al conteo real del almacén; queda registrado con tu usuario.">
+        <PanelButton label="Conteo físico" title="Conteo físico" description="Ajusta el saldo al conteo real del almacén; queda registrado con tu usuario." modal>
           {close => <PhysicalCount data={data} execute={execute} close={close} />}
         </PanelButton>
       </>} />

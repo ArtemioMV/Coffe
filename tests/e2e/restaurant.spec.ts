@@ -64,7 +64,12 @@ test("QR, aprobación del mozo, cocina, ticket, pago y cierre", async ({ page, b
   await cashierPage.goto("/panel?vista=orders");
   await expect(cashierPage.getByRole("combobox", { name: "Mostrar", exact: true })).toHaveValue("unpaid");
   const unpaidOrder = cashierPage.getByRole("article").filter({ has: cashierPage.getByRole("heading", { name: `Pedido #${order.number}`, exact: true }) });
-  await expect(unpaidOrder.getByRole("button", { name: "Registrar cobro", exact: true })).toBeVisible();
+  // Se cobra en un solo lugar: «Cobrar en caja» lleva a Caja con esta misma cuenta abierta.
+  await unpaidOrder.getByRole("button", { name: /^Cobrar en caja/ }).click();
+  await expect(cashierPage.getByRole("heading", { name: "Caja", level: 1 })).toBeVisible();
+  await expect(cashierPage.getByRole("heading", { name: `Mesa ${table.name}`, level: 2 })).toBeVisible();
+  await expect(cashierPage.getByRole("region", { name: `Mesa ${table.name}` }).getByText(`Pedido #${order.number}`)).toBeVisible();
+  expect(new URL(cashierPage.url()).searchParams.get("vista")).toBe("cash");
   const kitchenOrders = async () => (await (await staff.kitchen.get("/api/v1/orders")).json()).orders as {id: string; status: string}[];
   expect(await kitchenOrders()).toEqual(expect.arrayContaining([expect.objectContaining({ id: orderId, status: "DELIVERED" })]));
   const paymentKey = crypto.randomUUID();

@@ -79,7 +79,7 @@ export function InventoryView({
             )}
           </PanelButton>
 
-          <PanelButton label="Registrar entrada, merma o ajuste" title="Movimiento de inventario" description="Las entradas suman; mermas y salidas van en negativo.">
+          <PanelButton label="Registrar entrada, merma o ajuste" title="Movimiento de inventario" description="Las entradas suman; mermas y salidas van en negativo." modal>
             {close => (
               <form
                 onSubmit={e => {

@@ -10,14 +10,13 @@ const valid = (value: string) => /^\d{1,6}(\.\d{1,2})?$/.test(value);
 /**
  * Cobro de un pago ya verificado sobre la cuenta completa (el servidor lo reparte entre sus comandas).
  * Pagos mixtos: se registra un pago por medio; tras cada uno el importe sugerido pasa al nuevo saldo.
- * `inline`: siempre abierto (pantalla de caja). Sin `inline`, se despliega con un botón (tarjetas de pedidos).
+ * Vive solo en Caja: Pedidos y Mesas llevan a esta pantalla con «Cobrar en caja».
  */
-export function PaymentForm({ orderId, dueCents, run, busy, inline = false, preset }: {
-  orderId: string; dueCents: number; run: Run; busy: boolean; inline?: boolean;
+export function PaymentForm({ orderId, dueCents, run, busy, preset }: {
+  orderId: string; dueCents: number; run: Run; busy: boolean;
   /** Importe propuesto desde fuera (p. ej. una parte de la división en partes iguales). `nonce` fuerza re-aplicarlo. */
   preset?: { amount: string; nonce: number };
 }) {
-  const [show, setShow] = useState(inline);
   const [method, setMethod] = useState("EFECTIVO");
   const [balance, setBalance] = useState(dueCents);
   const [amount, setAmount] = useState(decimal(dueCents));
@@ -37,7 +36,6 @@ export function PaymentForm({ orderId, dueCents, run, busy, inline = false, pres
 
   useEffect(() => {
     if (!preset) return;
-    setShow(true);
     setAmount(preset.amount);
     setReceived("");
     key.current = crypto.randomUUID();
@@ -69,14 +67,6 @@ export function PaymentForm({ orderId, dueCents, run, busy, inline = false, pres
     finally { setChecking(false); }
   }
 
-  if (!show) {
-    return (
-      <div className="payment-form">
-        <Button variant="outline" onClick={() => setShow(true)}>Registrar cobro</Button>
-      </div>
-    );
-  }
-
   return (
     <form
       className="payment-subform"
@@ -101,7 +91,6 @@ export function PaymentForm({ orderId, dueCents, run, busy, inline = false, pres
             }
             throw error;
           }
-          if (!inline) setShow(false);
         }, `Cobro de ${money(amount)} registrado.`);
       }}
     >
@@ -154,7 +143,6 @@ export function PaymentForm({ orderId, dueCents, run, busy, inline = false, pres
         <Button className="button-primary" disabled={busy || checking || tooMuch || shortCash || !amountCents}>
           Confirmar pago de {money(decimal(amountCents))}
         </Button>
-        {!inline && <Button type="button" variant="ghost" onClick={() => setShow(false)}>Cancelar</Button>}
       </div>
       <p className="small-note">Registra un pago ya recibido y verificado. Para pagar con dos medios, registra un pago por cada uno.</p>
     </form>

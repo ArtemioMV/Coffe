@@ -60,7 +60,7 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
               </PanelButton>
             )}
             {["ADMIN", "SUPERVISOR"].includes(user.role) && (
-              <PanelButton label="Registrar reembolso" title="Reembolso autorizado" description="Se registra en tu turno abierto y revierte los puntos correspondientes.">
+              <PanelButton label="Registrar reembolso" title="Reembolso autorizado" description="Se registra en tu turno abierto y revierte los puntos correspondientes." modal>
                 {close => (
                   <form
                     onChange={() => { delete keys.current.refund; }}

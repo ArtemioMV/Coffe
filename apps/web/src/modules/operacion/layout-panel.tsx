@@ -20,10 +20,10 @@ export function LayoutPanel({ data, execute }: { data: Meta; execute: Execute })
   const nameOf = (id: string) => data.users.find(u => u.id === id)?.name ?? "—";
   return <>
     <Block title="Zonas" actions={<>
-      <PanelButton label="Agregar zona" title="Nueva zona">
+      <PanelButton label="Agregar zona" title="Nueva zona" modal>
         {close => <OperationForm onDone={close} title="Zona" submitLabel="Guardar zona" path="master/zone" execute={execute} fields={[{ name: "name", label: "Nombre (ej. Terraza, Jardín)", required: true }, { name: "position", label: "Orden", type: "number", min: "0", value: data.zones.length }]} />}
       </PanelButton>
-      {data.zones.length > 0 && <PanelButton label="Asignar personal" title="Asignar personal a una zona" description="El mozo asignado recibe los avisos de las mesas de esa zona.">
+      {data.zones.length > 0 && <PanelButton label="Asignar personal" title="Asignar personal a una zona" description="El mozo asignado recibe los avisos de las mesas de esa zona." modal>
         {close => people.length
           ? <OperationForm onDone={close} title="Asignación de zona" submitLabel="Guardar asignación" path="master/assignment" execute={execute} fields={[{ name: "zoneId", label: "Zona", required: true, options: data.zones.map(z => ({ value: z.id, label: z.name })) }, { name: "userId", label: "Mozo o supervisor", required: true, options: people.map(u => ({ value: u.id, label: u.name })) }, { name: "active", label: "Asignación activa", type: "checkbox", value: true }]} />
           : <p className="info-banner">No hay mozos ni supervisores activos. Dalos de alta en Configuración y personal.</p>}
@@ -34,7 +34,7 @@ export function LayoutPanel({ data, execute }: { data: Meta; execute: Execute })
         render={(z, close) => <OperationForm onDone={close} title="Zona" path="master/zone" execute={execute} extra={{ id: z.id, version: z.version }} fields={[{ name: "name", label: "Nombre", value: z.name, required: true }, { name: "position", label: "Orden", type: "number", value: z.position }, { name: "active", label: "Activa", type: "checkbox", value: z.active }]} />} />
     </Block>
     <Block title="Estaciones de preparación" note="Cada plato se envía a una estación (cocina, barra…) y aparece en su pantalla." actions={
-      <PanelButton label="Agregar estación" title="Nueva estación">
+      <PanelButton label="Agregar estación" title="Nueva estación" modal>
         {close => <OperationForm onDone={close} title="Estación" submitLabel="Guardar estación" path="master/station" execute={execute} fields={[{ name: "code", label: "Código permanente en mayúsculas (ej. PARRILLA)", required: true }, { name: "name", label: "Nombre visible", required: true }]} />}
       </PanelButton>
     }>

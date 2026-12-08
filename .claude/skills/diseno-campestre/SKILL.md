@@ -72,13 +72,14 @@ Público: más textura y fotografía. Paneles: misma paleta, menos ornamento. Pr
 
 | Necesidad | Componente | Regla |
 |---|---|---|
-| Acciones de una fila, tarjeta o mesa | `ActionMenu` (`components/action-menu.tsx`) | A la vista solo la acción principal (Abrir atención, Tomar pedido, Liberar mesa, Registrar cobro); el resto en «⋮». Etiqueta `Acciones de <nombre>`. Las destructivas llevan `danger: true` (van al final, en rojo, separadas). |
+| Acciones de una fila, tarjeta o mesa | `ActionMenu` (`components/action-menu.tsx`) | A la vista solo la acción principal (Abrir atención, Tomar pedido, Liberar mesa, Cobrar en caja); el resto en «⋮». Etiqueta `Acciones de <nombre>`. Las destructivas llevan `danger: true` (van al final, en rojo, separadas). |
 | Resultado de guardar, crear, borrar | `toast()` (`components/toast.tsx`) | Todo `run(tarea, "Mensaje.")` del panel ya avisa; nombra lo creado («Categoría «Postres» creada.»). `false` solo si la propia pantalla ya muestra el cambio. Éxito 4 s; errores 9 s, con `role="alert"`. Se ve encima de las ventanas modales. |
 | Acción que borra, desactiva o invalida | `ConfirmDialog` | Título en pregunta, consecuencia en una frase, botón con el verbo («Desactivar mesa»), «Cancelar» al lado. |
 | Motivo obligatorio (rechazar, anular, cancelar) | `ReasonDialog` | 5–300 caracteres. Nunca `prompt()` ni `confirm()` del navegador. |
 | Desplegables | `Select` (`components/select.tsx`) o `<select>` | Mismo alto `--control-height`. En Chrome/Edge la lista abierta toma el estilo del panel (`appearance: base-select`, en `styles/controles.css`). |
 | Lista de registros editables | `EntityList` o tabla + `ActionMenu` | Con `usePaged` + `Pagination`, estado de carga («Cargando…») y estado vacío con texto. |
-| Bloque de una sección (Gestión) | `Block` (`modules/operacion/block.tsx`) | Título + botón que abre `PanelButton` con el formulario + lista. Nunca formularios sueltos uno tras otro. |
+| Bloque de una sección (Gestión) | `Block` (`modules/operacion/block.tsx`) | Título + botón que abre `PanelButton` con el formulario + lista o resumen. Nunca formularios sueltos uno tras otro ni formularios largos a la vista (Configuración y Redes muestran un resumen y se editan en el panel). |
+| Tamaño del formulario | `PanelButton` / `SidePanel` | Tres tamaños, nada más: **`modal`** (448 px) para formularios cortos, hasta ~6 campos (alta de mesa, zona, proveedor, serie, reembolso); **lateral** (480 px, sin opción) para formularios largos (plato, diapositiva, configuración, redes); **`wide`** (704 px) para tablas o matrices (compra, receta, auditoría). Formularios largos agrupados con `<fieldset>` y `legend`. A la vista solo quedan los que son la pantalla misma (Mi perfil, matriz de permisos). |
 | Avisos en vivo (SSE) | `toast(título, "notice", detalle)` | Un solo sistema de avisos: no crear otro flotante. Errores de acciones solo con `toast`; el banner `error-banner` queda para fallos de carga. |
 | Navegación del panel en celular | Botón hamburguesa `.workspace-menu-toggle` | ≤ 820 px muestra la sección actual y abre `#panel-nav`; se cierra al elegir y con Esc. |
 
