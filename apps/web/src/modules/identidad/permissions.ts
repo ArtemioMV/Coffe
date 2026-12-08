@@ -69,6 +69,8 @@ export function apiArea(scope: "api" | "operations", parts: string[]): PanelArea
   if (first === "reports" || first === "reports.csv") return "reports";
   if (first === "count") return "inventory";
   if (["finance", "document-series", "lookup", "payments", "documents", "accounts"].includes(first)) return "cash";
-  if (["metadata", "purchases", "production", "staff", "layout", "settings", "diagnostics", "outbox", "audit", "master"].includes(first)) return "operations";
+  // `printers/available` lo usa cualquier pantalla con impresión (cocina, mozo, caja): no es exclusiva de Gestión.
+  if (first === "printers" && parts[1] === "available") return null;
+  if (["metadata", "purchases", "production", "staff", "layout", "settings", "diagnostics", "outbox", "audit", "master", "printers", "print-jobs"].includes(first)) return "operations";
   return null;
 }

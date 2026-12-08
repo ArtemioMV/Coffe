@@ -18,7 +18,7 @@ type Data = {
   series: { id: string; type: string; series: string }[];
   documents: Doc[];
   payments: { id: string; amount: string; method: string; createdAt: string; order: { number: number; tableName: string }; refunds: { amount: string }[] }[];
-  integrations: { fiscal: boolean; sunatDirect?: boolean; sunatEnv?: string; printing: boolean };
+  integrations: { fiscal: boolean; sunatDirect?: boolean; sunatEnv?: string };
 };
 
 /**
@@ -92,7 +92,7 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
       {data && (
         <>
           <p className="small-note">
-            Facturación electrónica: {data.integrations.sunatDirect ? `SUNAT directo (${data.integrations.sunatEnv === "prod" ? "Producción" : "Beta"})` : data.integrations.fiscal ? "configurada (externa)" : "requiere credenciales SUNAT"} · Impresión automática: {data.integrations.printing ? "configurada" : "requiere agente del local"}.
+            Facturación electrónica: {data.integrations.sunatDirect ? `SUNAT directo (${data.integrations.sunatEnv === "prod" ? "Producción" : "Beta"})` : data.integrations.fiscal ? "configurada (externa)" : "requiere credenciales SUNAT"}.
           </p>
           {documents.total ? (
             <div className="table-scroll">

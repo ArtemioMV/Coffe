@@ -1,7 +1,7 @@
 import { db } from "@restaurant/database";
 import { processDocument, sunatDirectConfigured } from "./sunat/process";
 
-export async function deliverExternal(type: string, aggregateId: string, eventId: string, payload: unknown) {
+export async function deliverExternal(type: string, aggregateId: string) {
   if (type === "fiscal.issue") {
     const doc = await db.issuedDocument.findUniqueOrThrow({ where: { id: aggregateId } });
     if (doc.status === "ISSUED") return;
@@ -63,24 +63,5 @@ export async function deliverExternal(type: string, aggregateId: string, eventId
       throw new Error("Emisión fiscal sin confirmación");
     }
   }
-  if (type === "print.send") {
-    if (!process.env.PRINT_BRIDGE_URL || !process.env.PRINT_BRIDGE_TOKEN) {
-      throw new Error("Agente de impresión no configurado");
-    }
-    const input = payload as { text?: string };
-    const response = await fetch(process.env.PRINT_BRIDGE_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.PRINT_BRIDGE_TOKEN}`,
-        "Idempotency-Key": eventId
-      },
-      body: JSON.stringify({ text: input.text }),
-      signal: AbortSignal.timeout(10000),
-      redirect: "error"
-    });
-    if (!response.ok || !(await response.json() as { accepted?: boolean }).accepted) {
-      throw new Error("El agente no confirmó la recepción de impresión");
-    }
-  }
+  // La impresión ya no pasa por aquí: el agente del local pide sus trabajos a la web (`PrintJob`).
 }

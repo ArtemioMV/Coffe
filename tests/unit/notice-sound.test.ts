@@ -12,7 +12,8 @@ describe("tono de cada aviso", () => {
       "Mesa 2: solicita al mozo",
       "Mesa 2: solicita la cuenta",
       "Stock bajo mínimo",
-      "Libro de Reclamaciones: la hoja #3 vence en 2 día(s) hábil(es)"
+      "Libro de Reclamaciones: la hoja #3 vence en 2 día(s) hábil(es)",
+      "Falló la impresión en Cocina"
     ]) expect(chimeKind(title), title).toBe("alert");
   });
   it("el resto suena como aviso normal", () => {

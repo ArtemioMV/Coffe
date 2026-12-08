@@ -1,6 +1,6 @@
 # Arquitectura del proyecto
 
-Estado: arquitectura implementada y ampliada el 25 de noviembre de 2026 conservando Next.js. El alcance, las adaptaciones y la verificación se registran en [IMPLEMENTACION_ARQUITECTURA.md](IMPLEMENTACION_ARQUITECTURA.md). Por decisión del usuario se opera con ticket interno; las conexiones fiscales, impresora física y dominio se activarán cuando se definan.
+Estado: arquitectura implementada y ampliada el 25 de noviembre de 2026 conservando Next.js. El alcance, las adaptaciones y la verificación se registran en [IMPLEMENTACION_ARQUITECTURA.md](IMPLEMENTACION_ARQUITECTURA.md). Por decisión del usuario se opera con ticket interno; las conexiones fiscales y el dominio se activarán cuando se definan. Las impresoras térmicas de red se registran en el panel y las atiende un agente en el local (ver OPERACION_COMPLETA.md).
 
 ## Stack y responsabilidades
 

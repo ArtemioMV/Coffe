@@ -28,7 +28,10 @@ Se conservan autenticación, control de origen y permisos del dominio. Creacione
 | `GET /operations/reports`, `/operations/reports.csv` | Fechas `from`, `to` YYYY-MM-DD; máximo 93 días, Lima |
 | `GET /operations/finance`, `/operations/documents` | Pagos, devoluciones y documentos |
 | `POST /operations/accounts/:id/document`, `/operations/documents/:id/retry` | Serie, snapshot y estado; fiscal 503 sin proveedor real |
-| `POST /operations/print/:orderId` | Cola; 503 sin agente configurado |
+| `POST /operations/print/:orderId` | `{type: comanda\|precuenta\|ticket, printerId?}`; encola en las impresoras asignadas (409 si ninguna), idempotente |
+| `GET/POST /operations/printers`, `GET /operations/printers/available` | Impresoras (solo admin) y lista para elegir desde el ticket (personal) |
+| `POST /operations/printers/agent-token`, `/operations/printers/:id/test`, `/operations/print-jobs/:id/retry` | Clave del agente (se muestra una vez), prueba y reintento; solo admin |
+| `POST /print-agent/jobs/claim`, `/print-agent/jobs/:id/result` | Solo el agente del local, con `Authorization: Bearer`; espera hasta 20 s por trabajos |
 | `GET /operations/diagnostics`, `/operations/audit`, `POST /operations/outbox/:id/retry` | Salud, auditoría y recuperación administrativa |
 
 Adaptadores del documento fuente: `/public/{carta,pedidos,cuenta,cuenta/solicitar,llamar-mozo}`; `/mozo/mesas`, `/mozo/pedidos`, `/mozo/pedidos/pendientes`; acciones `/mozo/mesas/:id/{abrir,liberar,mover}`, `/mozo/pedidos/:id/{validar,rechazar}`, `/mozo/items/:id/{entregar,anular}`, `/mozo/cuentas/:id/{precuenta,reabrir}`; `/kds/estaciones/:id/items`, `/kds/items/:id/{preparar,listo}`, `/kds/items/lote/listo`, `/kds/productos/:id/agotar`; `/caja/turnos/{abrir,cerrar}`, `/caja/cuentas`, `/caja/cuentas/:id` y acciones `{pagos,dividir,descuento,comprobante}`.

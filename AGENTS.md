@@ -97,6 +97,24 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-09 · Claude Code: impresoras configurables desde el panel y agente de impresión del local
+
+Decisión del usuario: impresoras administrables desde el panel; el sistema irá en un servidor en internet, así que no puede conectarse a las impresoras del local.
+
+- **Modelo «el local pide los trabajos».** `PrintJob` en la base; el agente `scripts/print-agent.mjs` (Node 22, sin dependencias) corre en una PC del local, pide trabajos por HTTPS saliente (`POST /api/v1/print-agent/jobs/claim`, espera hasta 20 s) y los envía por TCP ESC/POS al puerto 9100. Informa el resultado en `jobs/:id/result`.
+  - Arriendo de 60 s: si el agente no responde, el trabajo vuelve a la cola. 3 intentos; luego `FAILED` y aviso `print.failed` («Falló la impresión en …») a ADMIN y a quien lo pidió. Reintento desde el panel.
+  - Clave del agente: solo su hash SHA-256 en `PrintAgent` (fila única), comparada con `timingSafeEqual`; se muestra una vez y generar otra invalida la anterior. «Conectado» si consultó en el último minuto.
+  - Solo IP privadas (`isLocalPrinterHost`), en el servidor y otra vez en el agente.
+- **Panel:** Gestión del restaurante → **Impresoras** (solo ADMIN): agente (estado y clave), impresoras (`EntityList`; nombre, IP, puerto, 58/80 mm, estaciones, documentos de caja, comanda automática, activa; «⋮ → Imprimir prueba») y «Últimos trabajos» con filtro, paginación y «⋮ → Reintentar».
+- **Comanda automática:** `queueKitchenTickets(tx, orderId)` (`modules/impresion/jobs.ts`, separado de `service.ts` para no crear un ciclo pedidos → caja → pedidos) corre en la misma transacción que confirma el pedido: en `createOrder` (pedido del mozo, nace confirmado) y en `changeOrder` «confirm». Una comanda por impresora, solo con los platos de sus estaciones.
+- **Ticket:** «Enviar a la impresora» (`POST operations/print/:orderId` → `queueOrderPrint`) con elección de impresora; 409 con mensaje claro si ninguna imprime ese documento. Cocina solo puede enviar comandas.
+- **Texto:** `modules/impresion/render.ts` (puro): 32 columnas en 58 mm y 48 en 80 mm, líneas `## ` en negrita y doble alto, solo caracteres de Windows-1252.
+- **Retirado:** `scripts/print-bridge.mjs`, la rama `print.send` del worker, `PRINT_BRIDGE_*` y `PRINTER_*` de `.env.example` y `compose.yml`. En el `.env` local pueden quedar esas claves: `npm run env:setup -- --prune` las quita (respalda antes).
+- **Nginx:** `location /api/v1/print-agent/` sin búfer y con `proxy_read_timeout 60s`.
+- Migración aditiva `202612090001_printers` (tres tablas nuevas; no toca datos).
+- **Pruebas:** `tests/unit/impresion.test.ts`, `tests/integration/impresion.test.ts` (rutas de comanda por estación, fallos y reintento, arriendo vencido, desactivar impresora, idempotencia, clave) y `tests/e2e/impresoras.spec.ts` (alta desde el panel, clave, agente real contra una impresora simulada por TCP, comanda y precuenta impresas). `controles.spec` revisa la pestaña nueva.
+- Guía de instalación del agente: `docs/OPERACION_COMPLETA.md`, «Impresoras del local».
+
 ### 2026-12-08 (revisión 2) · Claude Code: avisos solo a quien actúa, un solo saldo en el servidor y pulido de pantallas
 
 Revisión completa sin funciones nuevas, recorriendo el sistema como cada rol (1440 y 390 px) y el flujo mesa → pedido → cocina → entrega → caja → cierre.

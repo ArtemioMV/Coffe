@@ -1,12 +1,12 @@
 # Operación y conexiones opcionales
 
-Por decisión del usuario, el entorno actual utiliza **ticket interno** e impresión desde el navegador. Acceso: `http://localhost:8080/panel`. La facturación electrónica, el dominio público y la impresora física se activarán cuando se definan.
+Por decisión del usuario, el entorno actual utiliza **ticket interno**. Se imprime desde el navegador o en impresoras térmicas de red registradas en el panel (ver «Impresoras del local»). Acceso: `http://localhost:8080/panel`. La facturación electrónica y el dominio público se activarán cuando se definan.
 
 ## Entorno local
 
 `npm run stack:up` reconstruye y actualiza la web y el worker, aplica las migraciones y conserva los volúmenes. `npm run stack:down` detiene la pila conservando los datos. No usar `down -v` ni reiniciar el esquema.
 
-Administración → Gestión del restaurante permite configurar zonas, responsables, estaciones, catálogo, compras, plano, reglas y personal. Caja exige turno abierto para pagos y devoluciones. La impresión actual se hace desde el ticket con el diálogo del navegador.
+Administración → Gestión del restaurante permite configurar zonas, responsables, estaciones, catálogo, compras, plano, reglas y personal. Caja exige turno abierto para pagos y devoluciones. La impresión se hace desde el ticket con el diálogo del navegador o, si hay impresoras registradas, con «Enviar a la impresora».
 
 ## Cuentas de PostgreSQL
 
@@ -28,8 +28,25 @@ Configuración y personal → Diagnóstico muestra salud y eventos pendientes si
 ## Conexiones pospuestas
 
 - **Proveedor fiscal:** `INVOICE_ENDPOINT` HTTPS y `INVOICE_API_TOKEN`, datos reales del emisor y series. El worker envía un snapshot de documento y una clave idempotente estable; exige `ISSUED` con `providerReference` o `REJECTED`. El proveedor debe implementar ese contrato y validarse antes de emitir en producción. El ticket interno no es boleta ni factura.
-- **Impresora TCP ESC/POS:** `node scripts/print-bridge.mjs` en el equipo conectado a la impresora, con `PRINT_BRIDGE_TOKEN`, `PRINTER_HOST` y `PRINTER_PORT` (9100 por defecto). Web/worker usan `PRINT_BRIDGE_URL` y el mismo token. La URL debe ser alcanzable desde sus contenedores; el agente se liga a 127.0.0.1 por defecto. Su aceptación no prueba que haya papel o salida física.
+- **Impresoras térmicas:** ver «Impresoras del local» abajo.
 - **HTTPS:** ver «Publicar con dominio y HTTPS» abajo.
+
+## Impresoras del local
+
+Las impresoras están en la red del restaurante y el sistema puede estar en internet, así que el sistema no se conecta a ellas: un **agente** en una PC del local pide los trabajos por HTTPS saliente y los envía a cada impresora por TCP (ESC/POS, puerto 9100). No hace falta abrir puertos en el router.
+
+1. **Impresora:** térmica de red (Ethernet o wifi) con IP fija; la IP sale en su hoja de autoprueba. Solo se aceptan IP privadas (`10.*`, `172.16–31.*`, `192.168.*`).
+2. **Registrar:** Gestión del restaurante → Impresoras → «Agregar impresora». Por cada una: nombre, IP, puerto, papel (58 u 80 mm), estaciones cuyas comandas imprime, documentos de caja (precuenta, ticket interno) y si la comanda sale sola al confirmarse el pedido. «⋮ → Imprimir prueba» saca una regla de columnas.
+3. **Clave del agente:** «Generar clave». Se muestra una sola vez; el servidor guarda solo su hash. Generar otra invalida la anterior.
+4. **Agente:** en una PC del local siempre encendida (p. ej. la de caja), con Node 22, copiar `scripts/print-agent.mjs` y crear a su lado `.env.agente`:
+   ```
+   PRINT_AGENT_SERVER=https://tu-dominio
+   PRINT_AGENT_TOKEN=<clave generada>
+   ```
+   Iniciar con `node --env-file=.env.agente print-agent.mjs` (para que arranque con Windows: Programador de tareas, «Al iniciar sesión»). Exige `https://` salvo `localhost`. El panel muestra «Conectado» mientras consulte en el último minuto.
+5. **Funcionamiento:** al confirmarse un pedido se encola una comanda por impresora según la estación de sus platos (en la misma transacción). Desde el ticket, «Enviar a la impresora» manda comanda, precuenta o ticket a la impresora asignada o a la elegida. Si la impresora no responde, se reintenta tres veces; luego el trabajo queda «No se imprimió», se avisa a administración y se puede reintentar desde «Últimos trabajos». La comanda sigue visible en Cocina aunque falle el papel.
+
+El agente confirma la entrega de bytes a la impresora, no que haya papel. «Imprimir documento» sigue disponible con el diálogo del navegador.
 
 ## Nginx
 

@@ -10,7 +10,8 @@ import { saveTableLayout } from "@/modules/mesas/layout-service";
 import { db } from "@restaurant/database";
 import { createStaff, setPin } from "@/modules/identidad/staff";
 import { operationalReports, reportCsv } from "@/modules/reportes/service";
-import { documents, documentXml, issueCreditNote, issueDocument, queuePrint, retryDocument, integrationStatus } from "@/modules/caja/documents";
+import { documents, documentXml, issueCreditNote, issueDocument, retryDocument, integrationStatus } from "@/modules/caja/documents";
+import { availablePrinters, createAgentToken, printersData, queueOrderPrint, retryJob, savePrinter, testPrint } from "@/modules/impresion/service";
 import { undoItem } from "@/modules/pedidos/undo";
 import { refundPayment } from "@/modules/caja/refunds";
 import { documentSeries, financeData } from "@/modules/caja/finance-data";
@@ -49,7 +50,13 @@ async function route(request: Request, context: { params: Promise<{ path: string
     }
     if (parts[0] === "documents" && parts[2] === "retry" && method === "POST") return json(await retryDocument(z.cuid().parse(parts[1]), actor));
     if (parts[0] === "documents" && parts[2] === "credit-note" && method === "POST") return json(await issueCreditNote(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor), 201);
-    if (parts[0] === "print" && parts[1] && method === "POST") return json(await queuePrint(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor), 201);
+    if (parts[0] === "print" && parts[1] && method === "POST") return json(await queueOrderPrint(z.cuid().parse(parts[1]), await body(request), request.headers.get("idempotency-key"), actor), 201);
+    if (path === "printers" && method === "GET") return json(await printersData(actor));
+    if (path === "printers/available" && method === "GET") return json(await availablePrinters(actor));
+    if (path === "printers" && method === "POST") return json(await savePrinter(await body(request), actor));
+    if (path === "printers/agent-token" && method === "POST") return json(await createAgentToken(actor), 201);
+    if (parts[0] === "printers" && parts[2] === "test" && method === "POST") return json(await testPrint(z.cuid().parse(parts[1]), actor), 201);
+    if (parts[0] === "print-jobs" && parts[2] === "retry" && method === "POST") return json(await retryJob(z.cuid().parse(parts[1]), actor));
     if (["reports", "reports.csv"].includes(path) && method === "GET") {
       const url = new URL(request.url);
       const report = await operationalReports({ from: url.searchParams.get("from"), to: url.searchParams.get("to") }, actor);

@@ -16,7 +16,7 @@ const worker = new Worker("restaurant-outbox", async job => {
   const record = await db.outboxEvent.findUnique({ where: { id: String(job.data.id) } });
   if (!record || record.processedAt) return;
   try {
-    if (["fiscal.issue", "print.send"].includes(record.type)) await deliverExternal(record.type, record.aggregateId, record.id, record.payload);
+    if (record.type === "fiscal.issue") await deliverExternal(record.type, record.aggregateId);
     if (record.type === "auth.reset") {
       if (!mailer) throw new Error("SMTP no configurado; entrega pendiente");
       const reset = await db.passwordReset.findUniqueOrThrow({ where: { id: record.aggregateId } });

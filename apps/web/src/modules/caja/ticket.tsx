@@ -8,6 +8,9 @@ import { cents, decimal, money } from "@restaurant/contracts";
 import { dateTime, Order } from "@/lib/client";
 import { api, mutation } from "@/lib/client";
 import { brandAssets } from "@/lib/brand";
+import { Select } from "@/components/select";
+
+type NetworkPrinters = { printers: { id: string; name: string; stations: string[]; documents: string[] }[]; agent: { online: boolean; configured: boolean } };
 
 export type TicketData = {
   order: Order;
@@ -29,9 +32,10 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
   const kitchenOnly = Boolean(data && data.account === null);
   const [selectedType, setSelectedType] = useState(initialType);
   const type = kitchenOnly ? "comanda" : selectedType;
-  const [printing, setPrinting] = useState(false), [printMessage, setPrintMessage] = useState("");
+  const [network, setNetwork] = useState<NetworkPrinters | null>(null), [printerId, setPrinterId] = useState("");
+  const [printMessage, setPrintMessage] = useState(""), [sending, setSending] = useState(false);
   const printKeys = useRef<Record<string, string>>({});
-  useEffect(() => { if (data) void api<{ printing: boolean }>("operations/integrations").then(r => setPrinting(r.printing)).catch(() => {}); }, [data]);
+  useEffect(() => { if (data) void api<NetworkPrinters>("operations/printers/available").then(setNetwork).catch(() => {}); }, [data]);
   const back = () => (history.length > 1 ? router.back() : router.push("/panel"));
 
   const whole = type !== "comanda" && data?.account && data.account.orders.length ? data.account : null;
@@ -40,6 +44,20 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
   const totalCents = data ? cents(whole ? whole.total : data.order.total) : 0;
   const paidCents = data ? cents(whole ? whole.paid : data.order.paid) : 0;
   const dueCents = Math.max(0, totalCents - paidCents);
+
+  // Impresora que corresponde sin elegir: la comanda va a las de sus estaciones; precuenta y ticket a las marcadas.
+  const stations = new Set(data?.order.items.map(i => i.station) ?? []);
+  const routed = network?.printers.filter(p => type === "comanda" ? p.stations.some(s => stations.has(s)) : p.documents.includes(type)) ?? [];
+  function sendToPrinter() {
+    if (!data) return;
+    const slot = `${type}:${printerId}`;
+    printKeys.current[slot] ||= crypto.randomUUID();
+    setSending(true);
+    void mutation<{ printers: string[] }>(`operations/print/${data.order.id}`, { type, ...(printerId ? { printerId } : {}) }, "POST", { "Idempotency-Key": printKeys.current[slot] })
+      .then(r => { delete printKeys.current[slot]; setPrintMessage(`Enviado a ${r.printers.join(" y ")}.${network?.agent.online ? "" : " El agente de impresión no está conectado: saldrá cuando se conecte."}`); })
+      .catch(e => setPrintMessage(e.message))
+      .finally(() => setSending(false));
+  }
 
   const heading = data
     ? type === "comanda" && data.order.round > 1
@@ -69,14 +87,23 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
           <Button onClick={() => window.print()} disabled={!data} className="button-primary">
             <Printer size={16} aria-hidden /> Imprimir documento
           </Button>
-          {printing && data && <Button variant="outline" onClick={() => {
-            printKeys.current[type] ||= crypto.randomUUID();
-            void mutation(`operations/print/${data.order.id}`, { type }, "POST", { "Idempotency-Key": printKeys.current[type] }).then(() => { delete printKeys.current[type]; setPrintMessage("Documento en cola de impresión. Verifica su salida en la impresora."); }).catch(e => setPrintMessage(e.message));
-          }}>Enviar a impresora del local</Button>}
         </div>
-        {printMessage && <p role="status">{printMessage}</p>}
+        {/* Impresoras de red configuradas en Gestión → Impresoras; sin ninguna, solo queda el diálogo del navegador. */}
+        {data && !!network?.printers.length && (
+          <div className="print-network">
+            <label>
+              Impresora del local
+              <Select value={printerId} onChange={e => { setPrinterId(e.target.value); setPrintMessage(""); }}
+                options={[{ value: "", label: routed.length ? `La que corresponde (${routed.map(p => p.name).join(", ")})` : "La que corresponde (ninguna configurada)" }, ...network.printers.map(p => ({ value: p.id, label: p.name }))]} />
+            </label>
+            <Button variant="outline" disabled={sending || (!printerId && !routed.length)} onClick={sendToPrinter}>
+              <Printer size={16} aria-hidden /> Enviar a la impresora
+            </Button>
+          </div>
+        )}
+        <p role="status" className="small-note">{printMessage}</p>
         <p className="small-note">
-          Compatible con impresoras térmicas de 80 mm y el diálogo de impresión del navegador.
+          «Imprimir documento» usa el diálogo del navegador (térmica de 58 u 80 mm o una impresora común).
         </p>
       </div>
 

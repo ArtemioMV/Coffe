@@ -6,7 +6,6 @@ import { operation } from "@/modules/operacion/idempotency";
 import { type Actor, requireRole, CASH_DESK } from "@/lib/actor";
 import { serial } from "@/lib/transaction";
 import { event } from "@/modules/notificaciones/service";
-import { ticketData } from "./service";
 import { configuredBusiness, settings } from "@/modules/configuracion/service";
 import { documentLookupEnabled } from "./document-lookup";
 
@@ -18,7 +17,6 @@ export function integrationStatus() {
     fiscal: sunatDirect || webhook,
     sunatDirect,
     sunatEnv: process.env.SUNAT_ENV === "prod" ? "prod" : "beta",
-    printing: Boolean(process.env.PRINT_BRIDGE_URL && process.env.PRINT_BRIDGE_TOKEN),
     lookup: documentLookupEnabled()
   };
 }
@@ -160,19 +158,3 @@ export async function documentPrint(id: string, actor: Actor) {
   };
 }
 export type DocumentPrintData = Awaited<ReturnType<typeof documentPrint>>;
-export async function queuePrint(orderId: string, input: unknown, key: string | null, actor: Actor) {
-  assert(integrationStatus().printing, 503, "Configura el agente de impresión del local");
-  const data = z.object({ type: z.enum(["comanda", "precuenta", "ticket"]) }).parse(input);
-  const ticket = await ticketData(orderId, actor);
-  assert(actor.role !== "KITCHEN" || data.type === "comanda", 403, "Cocina solo imprime su comanda");
-  const clean = (text: string) => text.replace(/[\x00-\x1f\x7f]/g, " ");
-  const items = data.type === "comanda" ? ticket.order.items : ticket.account?.orders.flatMap(o => o.items) ?? [];
-  const text = [clean(ticket.business.name), data.type === "comanda" ? "COMANDA" : data.type === "precuenta" ? "PRECUENTA" : "TICKET INTERNO", `Mesa ${clean(ticket.order.tableName)}`,
-    ...items.filter(i => !["CANCELLED", "REJECTED"].includes(i.status)).flatMap(i => [`${i.quantity} x ${clean(i.name)}`, ...(i.modifiers ?? []).map(o => `  + ${clean(o.name)}`), i.notes ? `  ${clean(i.notes)}` : ""]),
-    data.type === "comanda" ? "" : `Total S/ ${ticket.account?.total || ticket.order.total}`, "Documento interno. No es boleta ni factura electrónica.", "", ""].join("\n");
-  return operation("print.queue", { orderId, type: data.type }, key, actor, async tx => {
-    const record = await tx.outboxEvent.create({ data: { type: "print.send", aggregateId: orderId, payload: { text, actorId: actor.id } } });
-    await tx.auditLog.create({ data: { actorId: actor.id, action: "print.queue", resource: record.id } });
-    return { id: record.id, status: "PENDING" };
-  });
-}

@@ -610,6 +610,57 @@ model HomeContent {
   data    Json @default("{}")
 }
 
+/// Impresora térmica de red del local (ESC/POS por TCP, puerto 9100). La alcanza el agente del local
+/// (`scripts/print-agent.mjs`), no el servidor: el servidor solo deja los trabajos en `PrintJob`.
+model Printer {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  host      String
+  port      Int        @default(9100)
+  /// Ancho del papel en milímetros: 58 u 80.
+  width     Int        @default(80)
+  /// Códigos de estación (`KitchenStation.code`) cuyas comandas imprime.
+  stations  String[]   @default([])
+  /// Documentos de caja que imprime: «precuenta», «ticket».
+  documents String[]   @default([])
+  /// Imprime sola la comanda de sus estaciones al confirmarse el pedido.
+  autoPrint Boolean    @default(true)
+  active    Boolean    @default(true)
+  version   Int        @default(0)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  jobs      PrintJob[]
+}
+
+/// Trabajo de impresión pendiente o resuelto. El texto queda guardado tal como se imprimió.
+model PrintJob {
+  id          String    @id @default(cuid())
+  printerId   String
+  /// comanda, precuenta, ticket o prueba.
+  kind        String
+  orderId     String?
+  title       String    @default("")
+  text        String
+  /// PENDING → SENDING (el agente lo tomó) → PRINTED o FAILED.
+  status      String    @default("PENDING")
+  attempts    Int       @default(0)
+  error       String    @default("")
+  leasedUntil DateTime? @db.Timestamptz(3)
+  actorId     String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  printedAt   DateTime? @db.Timestamptz(3)
+  printer     Printer   @relation(fields: [printerId], references: [id])
+  @@index([status, createdAt])
+  @@index([printerId, createdAt])
+}
+
+/// Agente de impresión del local. Una sola fila (id 1); la clave se guarda solo como huella SHA-256.
+model PrintAgent {
+  id         Int       @id @default(1)
+  tokenHash  String    @default("")
+  lastSeenAt DateTime? @db.Timestamptz(3)
+  version    Int       @default(0)
+}
+
 /// Secciones del panel quitadas a cada rol (ver `roleRestrictionsInput` en contracts). Una sola fila (id 1).
 model RolePermissions {
   id      Int  @id @default(1)

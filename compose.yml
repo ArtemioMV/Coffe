@@ -149,8 +149,6 @@ services:
       SUNAT_ENV: ${SUNAT_ENV:-beta}
       SUNAT_SOL_USER: ${SUNAT_SOL_USER:-}
       SUNAT_CERT_PATH: ${SUNAT_CERT_PATH:+/run/sunat/certificado.pfx}
-      PRINT_BRIDGE_URL: ${PRINT_BRIDGE_URL:-}
-      PRINT_BRIDGE_TOKEN: ${PRINT_BRIDGE_TOKEN:+configurado}
     networks: [borde, datos, salida]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -189,8 +187,6 @@ services:
       SUNAT_DISTRICT: ${SUNAT_DISTRICT:-CAJAMARCA}
       SUNAT_TIMEOUT_MS: ${SUNAT_TIMEOUT_MS:-30000}
       SUNAT_SEND_GAP_MS: ${SUNAT_SEND_GAP_MS:-2000}
-      PRINT_BRIDGE_URL: ${PRINT_BRIDGE_URL:-}
-      PRINT_BRIDGE_TOKEN: ${PRINT_BRIDGE_TOKEN:-}
     volumes:
       - ./infra/sunat:/run/sunat:ro
     networks: [datos, salida]

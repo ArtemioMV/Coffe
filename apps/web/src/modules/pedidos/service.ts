@@ -13,6 +13,7 @@ import { guestSession } from "@/modules/cuentas/guest";
 import { quoteItems } from "@/modules/catalogo/quote";
 import { settings } from "@/modules/configuracion/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
+import { queueKitchenTickets } from "@/modules/impresion/jobs";
 
 
 /**
@@ -103,6 +104,7 @@ export async function createOrder(input: unknown, key: string | null, customerId
     await tx.auditLog.create({ data: { actorId: staff?.id ?? customerId ?? "guest", action: "order.create", resource: order.id } });
     if (confirmed) {
       await consumeStock(tx, order, staff?.id ?? "system");
+      await queueKitchenTickets(tx, order.id);
       // Cocina recibe la comanda; si la tomó administración, también se entera el mozo de la mesa. Nadie se avisa a sí mismo.
       const recipients = [attention.waiterId, ...await staffIds(tx, ["ADMIN", "KITCHEN"])].filter(id => id !== staff?.id);
       await event(tx, "order.confirm", order.id, `Pedido ${orderLabel(order)}: comanda nueva`, recipients, `Mesa ${table.name}`);
@@ -176,6 +178,8 @@ export async function changeOrder(id: string, action: string, version: number, r
     }
     const updated = await tx.order.updateMany({ where: { id, version }, data: { status: status as OrderStatus, version: { increment: 1 }, ...(action === "acknowledge" ? { acknowledgedAt: new Date() } : {}) } });
     assert(updated.count === 1, 409, "El pedido cambió");
+    // La comanda sale por las impresoras de cocina y barra con los platos ya confirmados (por eso va tras moverlos).
+    if (action === "confirm") await queueKitchenTickets(tx, id);
     await tx.orderHistory.create({ data: { orderId: id, actorId: actor.id, status: action === "acknowledge" ? "ACKNOWLEDGED" : status, reason } });
     await tx.auditLog.create({ data: { actorId: actor.id, action: `order.${action}`, resource: id } });
     // Confirmar o rechazar resuelve la solicitud «por confirmar»: ese aviso se cierra antes de crear los nuevos (la comanda de cocina queda abierta).

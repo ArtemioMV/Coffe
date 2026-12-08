@@ -40,7 +40,7 @@ test("todos los controles y etiquetas tienen un solo tamaño", async ({ page }) 
     await page.waitForTimeout(700);
     expect(await audit(page, `panel/${tab}`)).toBe(36);
     if (tab === "Gestión del restaurante") {
-      for (const sub of ["Compras y producción", "Catálogo avanzado", "Zonas, estaciones y plano", "Configuración y personal"]) {
+      for (const sub of ["Compras y producción", "Catálogo avanzado", "Zonas, estaciones y plano", "Impresoras", "Configuración y personal"]) {
         await page.getByRole("button", { name: sub, exact: true }).click();
         await page.waitForTimeout(500);
         expect(await audit(page, `gestión/${sub}`)).toBe(36);
