@@ -27,6 +27,7 @@ En una instalación nueva con Docker, crea la primera cuenta con `node scripts/s
 | Carta y fotos | En **Panel → Carta**, usa **Agregar plato** o **Editar** para cargar o cambiar su foto. La carta pública está en `/carta`. |
 | Pedido, cocina y entrega | Abre una atención en **Mesas y QR**. El mozo toma el pedido desde el panel o confirma el que llega por QR. Cocina marca el plato en preparación y listo, y el mozo registra la recogida y la entrega. Los paneles se actualizan automáticamente, incluido el cierre de la atención. [Flujo de prueba](docs/DESARROLLO.md#probar-el-flujo-del-local) · [Notificaciones](docs/NOTIFICACIONES.md) |
 | Cobro y arqueo | En **Caja**, abre el turno con el fondo inicial. **Exacto** consulta el saldo vigente. En **Cerrar turno y arquear** compara lo contado con lo esperado por medio de pago. **Mis arqueos** muestra tus cierres, diferencias y detalle. [Pasos de caja](docs/DESARROLLO.md#cobrar-y-arquear) |
+| Impresoras | En **Gestión del restaurante → Impresoras**, administración registra cada impresora térmica de red. Para cada una indica su IP del local, el papel (58 u 80 mm), qué estaciones imprime y si saca la precuenta o el ticket. La comanda se imprime sola al confirmarse el pedido; desde el ticket, **Enviar a la impresora**. Un agente en una PC del local (`scripts/print-agent.mjs`) recoge los trabajos. Si una impresora falla, se reintenta y se avisa a administración. [Instalar el agente](docs/OPERACION_COMPLETA.md#impresoras-del-local) |
 | Pantalla completa y gestión | **Pantalla completa** amplía el panel operativo. Si falla la carga de **Gestión del restaurante**, el botón **Actualizar** vuelve a solicitar los datos. |
 | Reclamos y sugerencias | El cliente puede enviar una hoja en `/libro-de-reclamaciones` y consultar su respuesta en el enlace privado con **Actualizar estado**. Administración la atiende en **Te escuchamos**, donde también ve las sugerencias y valoraciones. |
 
@@ -77,7 +78,7 @@ Dockerfile             imágenes web y ops (worker y migraciones)
 | [docs/NOTIFICACIONES.md](docs/NOTIFICACIONES.md) | Eventos, destinatarios, reintentos y tiempo real |
 | [docs/DISENO.md](docs/DISENO.md) · [docs/IDENTIDAD.md](docs/IDENTIDAD.md) | Diseño visual e identidad de marca |
 | [docs/DESARROLLO.md](docs/DESARROLLO.md) | Variables, flujo del local, pruebas y pendientes |
-| [docs/OPERACION_COMPLETA.md](docs/OPERACION_COMPLETA.md) | Respaldos, diagnóstico y conexiones pospuestas (factura, impresora, HTTPS) |
+| [docs/OPERACION_COMPLETA.md](docs/OPERACION_COMPLETA.md) | Respaldos, diagnóstico, impresoras y agente del local, factura y HTTPS |
 | [docs/FACTURACION_SUNAT.md](docs/FACTURACION_SUNAT.md) | Configuración y verificación de la facturación electrónica |
 | [AGENTS.md](AGENTS.md) | Reglas para los agentes de código y registro de cambios |
 
@@ -87,4 +88,4 @@ Completar nombre, RUC, dirección y WhatsApp del negocio en **Panel → Gestión
 
 Elegir alojamiento y dominio, habilitar HTTPS y verificar Search Console. El mapa del sitio y la etiqueta de verificación los sirve la aplicación. La etiqueta se configura con `GOOGLE_SITE_VERIFICATION` en el entorno del servidor. [Guía de SEO y Google](docs/SEO.md)
 
-Validar el envío real de correo y, si se van a usar, SUNAT y la impresora térmica. El sistema permite emitir e imprimir tickets internos mientras se configuran esas conexiones.
+Validar el envío real de correo y, si se van a usar, SUNAT y las impresoras térmicas. Para las impresoras: registrarlas en el panel, instalar el agente en una PC del local y hacer **Imprimir prueba** en cada una. El sistema permite emitir e imprimir tickets internos con el navegador mientras se configuran esas conexiones.
