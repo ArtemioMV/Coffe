@@ -56,5 +56,3 @@ const staff = channelWatch(STAFF_CHANNEL, Number.MAX_SAFE_INTEGER, "");
 export const watchCatalog = catalog.watch;
 export const watchStaff = staff.watch;
 
-/** Solo para pruebas. */
-export const catalogWatchers = catalog.size;

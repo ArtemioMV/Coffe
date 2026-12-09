@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 FROM deps AS build
 COPY . .
 # Valores públicos que Next.js incrusta al compilar (no secretos).
-ARG NEXT_PUBLIC_APP_NAME="Restaurante campestre"
+ARG NEXT_PUBLIC_APP_NAME="La Posada Cajamarquina"
 ARG BUSINESS_NAME=""
 ARG BUSINESS_RUC=""
 ARG BUSINESS_ADDRESS=""

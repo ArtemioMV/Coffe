@@ -59,7 +59,7 @@ Administración publica carta, crea/desactiva mesas, renueva QR, define insumos/
 |---|---|---|
 | Web | `APP_ORIGIN`, `NEXT_PUBLIC_APP_NAME`, `AUTH_SECRET`, `SESSION_HOURS` | Solo nombre es público; HTTPS configura cookie Secure |
 | PostgreSQL | `POSTGRES_*`, `DATABASE_URL` | Conexión local de Node a 55432; Docker usa sus propias credenciales del mismo entorno |
-| Redis | `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, puertos | Un solo Redis (`noeviction`, AOF) publicado en 56380 y 56379; toda clave de caché debe llevar vencimiento |
+| Redis | `REDIS_URL`, `REDIS_PORT` | Un solo Redis (`noeviction`, AOF) para caché y cola, publicado en 56379; toda clave de caché debe llevar vencimiento |
 | Pruebas/semilla | `SEED_DEMO`, `SEED_PASSWORD` | Datos locales; nunca cuentas demo en producción |
 | Proveedor | `BUSINESS_NAME`, `BUSINESS_RUC`, `BUSINESS_ADDRESS`, `CLAIMS_EMAIL` | Sin identidad completa el libro no acepta hojas y explica la alternativa presencial |
 | Reseñas públicas | `GOOGLE_PLACES_PLACE_ID`, `GOOGLE_PLACES_API_KEY` | Variables opcionales de servidor para Google Places API (New) |

@@ -26,6 +26,8 @@
     "db:seed": "tsx --env-file=.env packages/database/src/seed.ts",
     "db:studio": "prisma studio --schema packages/database/prisma/schema.prisma",
     "env:setup": "node scripts/setup-env.mjs",
+    "env:check": "node scripts/env-check.mjs",
+    "secrets:scan": "node scripts/secret-scan.mjs",
     "infra:up": "node scripts/stack.mjs infra",
     "stack:up": "node scripts/stack.mjs up",
     "stack:down": "node scripts/stack.mjs down",

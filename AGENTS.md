@@ -15,7 +15,7 @@ Monorepo npm workspaces, Node ≥ 22.12. La aplicación heredada PHP + MySQL (UK
 - `design/marca/`: kit de marca (no se publica). `apps/web/public/brand/` solo lleva lo que la web carga.
 - Pruebas: `tests/unit` (Vitest), `tests/integration` (Vitest + PostgreSQL embebido efímero), `tests/e2e` (Playwright).
 - Documentación: mapa completo en `README.md`. Fuente de flujos: `docs/ARQUITECTURA_RESTAURANTE.md`; migraciones en `docs/DATOS.md`; arranque en `INSTALL.md`.
-- Variables: `.env.example` es la plantilla única; `npm run env:setup` (con `-- --prune` para quitar obsoletas) mantiene `.env` alineado. Toda variable nueva se agrega primero a `.env.example`.
+- Variables: `.env.example` es la plantilla única y **nunca lleva valores secretos** (el token real va solo en `.env`). `npm run env:setup` (con `-- --prune` para quitar obsoletas) mantiene `.env` alineado. Toda variable nueva se agrega primero a `.env.example` y, si la lee la web o el worker, también a su servicio en `compose.yml`; `npm run env:check` lo comprueba (también avisa de variables que ya nadie usa).
 
 ## Comandos
 
@@ -40,7 +40,7 @@ npm run test:e2e                                       # Playwright sobre base e
 - Escrituras de negocio en `serial()` junto con historial, evento outbox (`event()`) y auditoría.
 - Permisos por rol **y** por propiedad del recurso; los recursos ajenos responden 404.
 - Nunca leer, imprimir ni commitear `.env`. Nunca `docker compose down -v`, `prisma migrate reset` ni `prisma db push` sobre datos que importen.
-- Antes de decir que algo está terminado: `npm run typecheck`, `npm test` y `npm run test:integration`, mostrando la salida.
+- Antes de decir que algo está terminado: `npm run typecheck`, `npm test` y `npm run test:integration`, mostrando la salida. Si tocaste variables, `npm run env:check`; antes de un commit, `npm run secrets:scan`.
 - Puede haber otro agente trabajando en paralelo: vuelve a leer un archivo justo antes de editarlo y no reviertas cambios ajenos.
 - **Nada de comandos enormes en la terminal (pedido del usuario).** El antivirus de Windows marca como amenaza los comandos muy largos con código incrustado: `node -e "…"`, `python -c`, heredocs de decenas de líneas, `powershell -EncodedCommand` o cadenas en base64. Para editar archivos usa la herramienta de edición. Si hace falta un script, guárdalo como archivo corto con nombre claro (`scripts/` si es del proyecto, `.cache/` si es temporal) y ejecútalo por su nombre. Mantén cada comando de terminal en una o pocas líneas legibles.
 
@@ -96,6 +96,14 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - Comprobar a 390 px que `document.documentElement.scrollWidth` no supere el ancho de la pantalla.
 
 ## Coordinación entre agentes
+
+### 2026-12-09 (2) · Claude Code: variables alineadas y restos sin uso retirados
+
+- **Redis:** un solo Redis ya no tiene dos URL ni dos puertos. `REDIS_CACHE_URL`/`REDIS_QUEUE_URL`/`REDIS_CACHE_PORT`/`REDIS_QUEUE_PORT` pasan a `REDIS_URL` y `REDIS_PORT` (56379). `readiness()` y Diagnóstico informan un solo estado de Redis. El `.env` local ya se actualizó con `env:setup -- --prune`; en el servidor, lo mismo antes de `stack:up`.
+- **Docker:** la web no recibía `BUSINESS_WHATSAPP` (el botón de WhatsApp solo salía con el número puesto en el panel). Nombre por defecto «La Posada Cajamarquina» en `compose.yml`, `Dockerfile` y `/business` (antes «Restaurante campestre»).
+- **Decolecta:** basta `DOCUMENT_LOOKUP_TOKEN`; el proveedor vacío equivale a `decolecta`.
+- **Nuevo `npm run env:check`** (`scripts/env-check.mjs`): plantilla ↔ código ↔ `compose.yml`. **`npm run secrets:scan`** ahora revisa también `.env.example` (ninguna clave secreta con valor) y reconoce tokens de Decolecta; se había pegado un token real en la plantilla, no llegó a ningún commit y se retiró.
+- **Código sin uso:** `catalogWatchers` (siempre 0) y `REDIS_NAMESPACE` (sin uso). Los motivos de nota de crédito estaban copiados en servidor y pantalla: ahora `creditNoteReasons` en `caja/labels.ts`.
 
 ### 2026-12-09 · Claude Code: impresoras configurables desde el panel y agente de impresión del local
 

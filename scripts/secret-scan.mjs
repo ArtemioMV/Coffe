@@ -10,13 +10,27 @@ const patterns = [
   ["clave de Google", /AIza[0-9A-Za-z_-]{35}/],
   ["clave AWS", /AKIA[0-9A-Z]{16}/],
   ["URL con contraseña", /[a-z]+:\/\/[^:\s/"'`]+:[^@\s"'`$]{6,}@[^\s"'`]+/i],
-  ["asignación de secreto", /\b(?:AUTH_SECRET|POSTGRES_PASSWORD|SEED_PASSWORD|SUNAT_SOL_PASS|SUNAT_CERT_PASS|SMTP_PASSWORD|INVOICE_API_TOKEN|PRINT_BRIDGE_TOKEN|PRINT_AGENT_TOKEN|GOOGLE_PLACES_API_KEY|REDIS_PASSWORD)\s*[=:]\s*["']?(?!\$\{|\?|\+|generar|cambiar|change|randomBytes|moddatos|tu-clave|password\b|<|\s|$|["']\s*$)[^\s"'#]{8,}/i]
+  ["token de Decolecta", /\bsk_\d+\.[A-Za-z0-9]{20,}/],
+  ["asignación de secreto", /\b(?:AUTH_SECRET|POSTGRES_PASSWORD|POSTGRES_APP_PASSWORD|SEED_PASSWORD|SUNAT_SOL_PASS|SUNAT_CERT_PASS|SMTP_PASSWORD|INVOICE_API_TOKEN|PRINT_BRIDGE_TOKEN|PRINT_AGENT_TOKEN|DOCUMENT_LOOKUP_TOKEN|GOOGLE_PLACES_API_KEY|REDIS_PASSWORD)\s*[=:]\s*["']?(?![a-z]+[A-Z]\w*\s*[,}]|\$\{|\?|\+|generar|cambiar|change|randomBytes|moddatos|tu-clave|password\b|<|\s|$|["']\s*$)[^\s"'#]{8,}/i]
 ];
-const allow = [/^\.env\.example$/, /^package-lock\.json$/, /^scripts\/secret-scan\.mjs$/];
+const allow = [/^package-lock\.json$/, /^scripts\/secret-scan\.mjs$/];
+// Historial ya revisado: claves demo del MySQL del sistema PHP retirado (UKUMARI, 2026-11-19). No dan acceso a nada
+// vigente y el historial no se reescribe.
+const reviewedHistory = new Set(["71d278ba .env.example"]);
 const history = process.argv.includes("--history");
 let findings = 0;
 
+/** La plantilla se sube a git: toda clave secreta debe ir vacía o con el marcador «generar-…». */
+function scanTemplate(name, text) {
+  text.split(/\r?\n/).forEach((line, i) => {
+    const m = /^([A-Z][A-Z0-9_]*(?:TOKEN|PASS|PASSWORD|SECRET|API_KEY))=(.*)$/.exec(line);
+    if (m && m[2].trim() && !m[2].startsWith("generar-")) { console.log(`${name}:${i + 1}: valor en ${m[1]} (la plantilla debe ir sin secretos)`); findings++; }
+  });
+}
+
 function scan(name, text) {
+  if (reviewedHistory.has(name)) return;
+  if (/(^|[\s/])\.env\.example$/.test(name)) return scanTemplate(name, text);
   if (allow.some(r => r.test(name))) return;
   if (patterns[1][1].test(name)) { console.log(`${name}: ${patterns[1][0]}`); findings++; return; }
   text.split(/\r?\n/).forEach((line, i) => {

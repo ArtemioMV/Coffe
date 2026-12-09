@@ -36,7 +36,7 @@ x-node-hardening: &node-hardening
 x-app-build: &app-build
   context: .
   args:
-    NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Restaurante campestre}
+    NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-La Posada Cajamarquina}
     BUSINESS_NAME: ${BUSINESS_NAME:-}
     BUSINESS_RUC: ${BUSINESS_RUC:-}
     BUSINESS_ADDRESS: ${BUSINESS_ADDRESS:-}
@@ -123,8 +123,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: *app-database-url
-      REDIS_CACHE_URL: redis://redis:6379
-      REDIS_QUEUE_URL: redis://redis:6379
+      REDIS_URL: redis://redis:6379
       # Debe coincidir con la dirección que escribe el navegador (Nginx), o los formularios se rechazan.
       APP_ORIGIN: ${STACK_ORIGIN:-http://localhost:8080}
       SEO_INDEX_ENABLED: ${SEO_INDEX_ENABLED:-false}
@@ -132,10 +131,11 @@ services:
       TRUST_PROXY: "true"
       AUTH_SECRET: ${AUTH_SECRET:?Ejecuta npm run env:setup}
       SESSION_HOURS: ${SESSION_HOURS:-12}
-      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Restaurante campestre}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-La Posada Cajamarquina}
       BUSINESS_NAME: ${BUSINESS_NAME:-}
       BUSINESS_RUC: ${BUSINESS_RUC:-}
       BUSINESS_ADDRESS: ${BUSINESS_ADDRESS:-}
+      BUSINESS_WHATSAPP: ${BUSINESS_WHATSAPP:-}
       GOOGLE_PLACES_PLACE_ID: ${GOOGLE_PLACES_PLACE_ID:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
       # Consulta de DNI y RUC: la hace la web (servidor), así que sí recibe el token; nunca llega al navegador.
@@ -163,7 +163,7 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: *app-database-url
-      REDIS_QUEUE_URL: redis://redis:6379
+      REDIS_URL: redis://redis:6379
       APP_ORIGIN: ${STACK_ORIGIN:-http://localhost:8080}
       AUTH_SECRET: ${AUTH_SECRET:?Ejecuta npm run env:setup}
       CLAIMS_EMAIL: ${CLAIMS_EMAIL:-}

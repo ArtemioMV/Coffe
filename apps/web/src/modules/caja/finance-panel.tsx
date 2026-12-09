@@ -9,7 +9,7 @@ import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 import { ActionMenu } from "@/components/action-menu";
 import { Select } from "@/components/select";
-import { documentStatusLabel, documentTypeLabel, methodLabel } from "./labels";
+import { creditNoteReasons, documentStatusLabel, documentTypeLabel, methodLabel } from "./labels";
 import { ClosedAccountDocument } from "./closed-account-document";
 
 type Doc = { id: string; series: string; number: number; type: string; status: string; environment: string; total: string; createdAt: string; providerReference: string | null; cdrDescription?: string | null; hasXml?: boolean; hasCdr?: boolean; annulled?: boolean; error: string | null };
@@ -143,7 +143,7 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
                 ? <label>Serie de la nota de crédito<Select name="seriesId" required options={options.map(s => ({ value: s.id, label: s.series }))} /></label>
                 : <p className="info-banner">No hay una serie de nota de crédito que empiece con {annulling.type === "FACTURA" ? "F" : "B"}. Créala en Gestión del restaurante → Configuración y personal.</p>;
             })()}
-            <label>Motivo<Select name="reasonCode" required defaultValue="01" options={[{ value: "01", label: "Anulación de la operación" }, { value: "02", label: "Anulación por error en el RUC" }, { value: "06", label: "Devolución total" }]} /></label>
+            <label>Motivo<Select name="reasonCode" required defaultValue="01" options={[...creditNoteReasons]} /></label>
             <label>Detalle<input name="reason" minLength={5} maxLength={250} required /></label>
             <div className="order-actions">
               <Button className="button-primary" disabled={busy}>Emitir nota de crédito</Button>

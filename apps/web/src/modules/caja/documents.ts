@@ -8,6 +8,7 @@ import { serial } from "@/lib/transaction";
 import { event } from "@/modules/notificaciones/service";
 import { configuredBusiness, settings } from "@/modules/configuracion/service";
 import { documentLookupEnabled } from "./document-lookup";
+import { creditNoteReasons } from "./labels";
 
 export function integrationStatus() {
   // La web solo necesita saber si está configurado; la clave SOL y la del certificado viven únicamente en el worker.
@@ -64,14 +65,11 @@ export async function issueDocument(attentionId: string, input: unknown, key: st
   });
 }
 
-/** Motivos de nota de crédito admitidos (catálogo 09 de SUNAT) para anular el comprobante completo. */
-export const creditNoteReasons = { "01": "Anulación de la operación", "02": "Anulación por error en el RUC", "06": "Devolución total" } as const;
-
 /** Nota de crédito por el total de una boleta o factura aceptada (anulación o devolución total). */
 export async function issueCreditNote(documentId: string, input: unknown, key: string | null, actor: Actor) {
   assert(actor.role === "ADMIN", 403, "Solo administración puede anular comprobantes");
   assert(integrationStatus().fiscal, 503, "Configura la facturación electrónica antes de emitir notas de crédito");
-  const data = z.object({ seriesId: z.cuid(), reasonCode: z.enum(["01", "02", "06"]), reason: z.string().trim().min(5).max(250) }).parse(input);
+  const data = z.object({ seriesId: z.cuid(), reasonCode: z.enum(creditNoteReasons.map(r => r.value) as ["01", "02", "06"]), reason: z.string().trim().min(5).max(250) }).parse(input);
   return operation("document.credit-note", { documentId, ...data }, key, actor, async tx => {
     const original = await tx.issuedDocument.findUnique({ where: { id: documentId }, include: { creditNotes: { where: { status: { not: "REJECTED" } }, select: { id: true } } } });
     assert(original && ["BOLETA", "FACTURA"].includes(original.type), 404, "Comprobante no encontrado");

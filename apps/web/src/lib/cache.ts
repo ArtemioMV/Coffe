@@ -4,19 +4,19 @@ let client: Redis | undefined;
 
 /**
  * Conexión compartida a Redis para caché y límites de solicitudes (una por proceso).
- * Sin `REDIS_CACHE_URL` devuelve `undefined` y todo sigue funcionando sin caché.
+ * Sin `REDIS_URL` devuelve `undefined` y todo sigue funcionando sin caché.
  */
 export function cacheClient() {
-  if (!process.env.REDIS_CACHE_URL) return undefined;
+  if (!process.env.REDIS_URL) return undefined;
   if (!client) {
-    client = new Redis(process.env.REDIS_CACHE_URL, { lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false, connectTimeout: 1000, retryStrategy: times => Math.min(times * 500, 10000) });
+    client = new Redis(process.env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false, connectTimeout: 1000, retryStrategy: times => Math.min(times * 500, 10000) });
     client.on("error", () => {});
   }
   return client;
 }
 
 /** Clave con el espacio de nombres del proyecto: `restaurant:menu:v2`. */
-export const cacheKey = (...parts: string[]) => [process.env.REDIS_NAMESPACE || "restaurant", ...parts].join(":");
+export const cacheKey = (...parts: string[]) => ["restaurant", ...parts].join(":");
 
 /** Lee una entrada JSON; si Redis falla o no está, responde `undefined` (la caché nunca rompe una consulta). */
 export async function cacheRead<T>(key: string): Promise<T | undefined> {

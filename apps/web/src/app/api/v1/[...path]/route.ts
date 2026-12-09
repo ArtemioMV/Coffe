@@ -108,7 +108,7 @@ async function route(request: Request, context: Context) {
     }
     if (path === "business" && method === "GET") {
       const [data, contact] = await Promise.all([configuredBusiness(), publicContact()]);
-      return json({ ...data, ...contact, appName: process.env.NEXT_PUBLIC_APP_NAME || "Restaurante campestre" });
+      return json({ ...data, ...contact, appName: process.env.NEXT_PUBLIC_APP_NAME || "La Posada Cajamarquina" });
     }
     if (path === "public/reviews" && method === "GET") {
       if (!googleReviewsEnabled()) return json({ reviews: null });

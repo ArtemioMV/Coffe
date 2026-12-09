@@ -27,7 +27,7 @@ beforeAll(async () => {
   vi.stubEnv("DOCUMENT_LOOKUP_PROVIDER", "decolecta");
   vi.stubEnv("DOCUMENT_LOOKUP_TOKEN", "clave-de-prueba");
   vi.stubEnv("DOCUMENT_LOOKUP_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-  vi.stubEnv("REDIS_CACHE_URL", ""); // sin caché: cada consulta llega al servidor de prueba
+  vi.stubEnv("REDIS_URL", ""); // sin caché: cada consulta llega al servidor de prueba
 });
 afterAll(async () => { vi.unstubAllEnvs(); server.close(); await db.$disconnect(); });
 

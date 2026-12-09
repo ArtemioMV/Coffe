@@ -18,7 +18,7 @@ Para programar con recarga en caliente: `npm run infra:up`, `npm run db:deploy` 
 
 En una instalación nueva con Docker, crea la primera cuenta con `node scripts/stack.mjs admin` y entra a `/panel`. Para publicar en Internet, usa la [guía de despliegue con dominio y HTTPS](docs/OPERACION_COMPLETA.md#publicar-con-dominio-y-https).
 
-`.env.example` es la plantilla de configuración. `npm run env:setup` completa las variables locales y conserva los valores existentes. Las credenciales reales se guardan en `.env`, que Git ignora. [Variables por servicio](docs/DESARROLLO.md#variables)
+`.env.example` es la plantilla de configuración y no lleva secretos. `npm run env:setup` completa las variables locales y conserva los valores existentes; con `-- --prune` quita las que ya no se usan, después de guardar una copia. Las credenciales reales, como los tokens, van solo en `.env`, que Git ignora. `npm run env:check` comprueba que plantilla, código y Docker estén alineados. [Variables por servicio](docs/DESARROLLO.md#variables)
 
 ## Usar el sistema
 

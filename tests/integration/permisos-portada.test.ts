@@ -12,7 +12,7 @@ const home = await import("@/modules/inicio/home-content");
 const api = await import("@/app/api/v1/[...path]/route");
 const operations = await import("@/app/api/v1/operations/[...path]/route");
 
-beforeAll(() => { vi.stubEnv("REDIS_CACHE_URL", ""); });
+beforeAll(() => { vi.stubEnv("REDIS_URL", ""); });
 afterAll(async () => {
   // Deja los permisos completos para las demás pruebas.
   const current = await permissions.roleRestrictions();

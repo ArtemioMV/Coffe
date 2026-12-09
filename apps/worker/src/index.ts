@@ -7,7 +7,7 @@ import { maintenance } from "./maintenance";
 import { deliverExternal } from "./external";
 import { sunatTick } from "./sunat/process";
 
-const url = new URL(process.env.REDIS_QUEUE_URL || "redis://127.0.0.1:56380");
+const url = new URL(process.env.REDIS_URL || "redis://127.0.0.1:56379");
 const connection = { host: url.hostname, port: Number(url.port || 6379), username: url.username || undefined, password: url.password || undefined, ...(url.protocol === "rediss:" ? { tls: {} } : {}) };
 const queue = new Queue("restaurant-outbox", { connection });
 const mailer = process.env.SMTP_HOST && process.env.MAIL_FROM ? nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_PORT === "465", auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD } : undefined }) : null;

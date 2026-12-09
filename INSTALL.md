@@ -44,7 +44,7 @@ npm run db:deploy
 npm run dev
 ```
 
-`infra:up` levanta solo PostgreSQL y Redis y abre sus puertos **solo en este equipo** (`127.0.0.1`): 55432, 56379 y 56380. Web en http://localhost:3000; worker en otra terminal con `npm run worker`. `npm run test:e2e` necesita este modo (crea su base temporal en ese PostgreSQL); las unitarias y de integración no dependen de Docker.
+`infra:up` levanta solo PostgreSQL y Redis y abre sus puertos **solo en este equipo** (`127.0.0.1`): 55432 (PostgreSQL) y 56379 (Redis). Web en http://localhost:3000; worker en otra terminal con `npm run worker`. `npm run test:e2e` necesita este modo (crea su base temporal en ese PostgreSQL); las unitarias y de integración no dependen de Docker.
 
 Datos demo, solo en desarrollo:
 

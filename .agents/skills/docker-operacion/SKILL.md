@@ -37,7 +37,7 @@ npm run worker        # otra terminal
 |---|---|---|
 | Web/API Next.js | http://localhost:3000 | `APP_ORIGIN` |
 | PostgreSQL | `127.0.0.1:55432` | `DATABASE_URL`, `POSTGRES_*` |
-| Redis único (`noeviction`, AOF; caché con vencimiento + cola) | `127.0.0.1:56380` (también 56379) | `REDIS_QUEUE_URL`, `REDIS_CACHE_URL` |
+| Redis único (`noeviction`, AOF; caché con vencimiento + cola) | `127.0.0.1:56379` | `REDIS_URL` |
 
 Los atajos usan `scripts/stack.mjs`: en Windows, Compose 5 construye con Bake y falla con «additional privileges requested» (la ruta llega como `c:\`); el script fija `BUILDX_BAKE_ENTITLEMENTS_FS=0`. No ejecutar `docker compose build` a mano sin esa variable.
 
