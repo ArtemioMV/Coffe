@@ -65,6 +65,7 @@ Administración publica carta, crea/desactiva mesas, renueva QR, define insumos/
 | Reseñas públicas | `GOOGLE_PLACES_PLACE_ID`, `GOOGLE_PLACES_API_KEY` | Variables opcionales de servidor para Google Places API (New) |
 | Indexación | `SEO_INDEX_ENABLED`, `GOOGLE_SITE_VERIFICATION` | Habilitar en el dominio HTTPS. Si se elige verificación por etiqueta HTML, su valor sale de Search Console. [Guía de SEO](SEO.md) |
 | Correo | `SMTP_*`, `MAIL_FROM` | Sin configuración las tareas quedan pendientes/fallidas, no se simula correo enviado |
+| Consulta DNI/RUC | `DOCUMENT_LOOKUP_TOKEN` (y opcionales `DOCUMENT_LOOKUP_PROVIDER=decolecta`, `DOCUMENT_LOOKUP_URL`) | Token de decolecta.com → perfil. Llena nombre o razón social al emitir boleta o factura; vacío = se escriben a mano. Solo el servidor lo usa |
 | Emisión | `INVOICE_ENDPOINT`, `INVOICE_API_TOKEN` | Vacías = desactivadas; ticket interno por el navegador |
 | Impresoras | ninguna en `.env` | Se registran en Gestión → Impresoras; el agente del local usa su propio `.env.agente` (`PRINT_AGENT_SERVER`, `PRINT_AGENT_TOKEN`). Ver [OPERACION_COMPLETA.md](OPERACION_COMPLETA.md#impresoras-del-local) |
 | Proxy | `TRUST_PROXY` | Solo `true` detrás de Nginx que sobrescribe X-Real-IP; mantener falso en acceso directo |

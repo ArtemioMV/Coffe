@@ -59,8 +59,16 @@ it("no gasta consultas con números inválidos y distingue «no existe» de «se
 
 it("solo caja y administración consultan; sin configurar, no hay consulta", async () => {
   await expectStatus(lookupDocument("DNI", "46027897", await user("WAITER")), 403);
+  // Basta el token: el proveedor vacío equivale a Decolecta.
   vi.stubEnv("DOCUMENT_LOOKUP_PROVIDER", "");
+  expect(integrationStatus().lookup).toBe(true);
+  await expect(lookupDocument("DNI", "46027897", await user("ADMIN"))).resolves.toMatchObject({ kind: "DNI" });
+  vi.stubEnv("DOCUMENT_LOOKUP_PROVIDER", "otro");
+  expect(integrationStatus().lookup).toBe(false);
+  vi.stubEnv("DOCUMENT_LOOKUP_PROVIDER", "decolecta");
+  // Sin token no hay consulta: el nombre se escribe a mano.
+  vi.stubEnv("DOCUMENT_LOOKUP_TOKEN", "");
   expect(integrationStatus().lookup).toBe(false);
   await expectStatus(lookupDocument("DNI", "46027897", await user("ADMIN")), 503);
-  vi.stubEnv("DOCUMENT_LOOKUP_PROVIDER", "decolecta");
+  vi.stubEnv("DOCUMENT_LOOKUP_TOKEN", "clave-de-prueba");
 });

@@ -139,7 +139,7 @@ services:
       GOOGLE_PLACES_PLACE_ID: ${GOOGLE_PLACES_PLACE_ID:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
       # Consulta de DNI y RUC: la hace la web (servidor), así que sí recibe el token; nunca llega al navegador.
-      DOCUMENT_LOOKUP_PROVIDER: ${DOCUMENT_LOOKUP_PROVIDER:-}
+      DOCUMENT_LOOKUP_PROVIDER: ${DOCUMENT_LOOKUP_PROVIDER:-decolecta}
       DOCUMENT_LOOKUP_TOKEN: ${DOCUMENT_LOOKUP_TOKEN:-}
       DOCUMENT_LOOKUP_URL: ${DOCUMENT_LOOKUP_URL:-}
       # La web solo necesita saber si cada integración está configurada: recibe «configurado» en lugar del token,

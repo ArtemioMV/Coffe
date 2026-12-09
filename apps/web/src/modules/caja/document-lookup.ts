@@ -7,7 +7,7 @@ import { cacheKey, cacheRead, cacheWrite } from "@/lib/cache";
 
 /**
  * Consulta de DNI (RENIEC) y RUC (SUNAT) para llenar el receptor de boletas y facturas.
- * Proveedor: Decolecta, el mismo que usa SoftAgroX (`DOCUMENT_LOOKUP_PROVIDER=decolecta` + `DOCUMENT_LOOKUP_TOKEN`).
+ * Proveedor: Decolecta, el mismo que usa SoftAgroX (basta `DOCUMENT_LOOKUP_TOKEN`; `DOCUMENT_LOOKUP_PROVIDER` vacío equivale a `decolecta`).
  * Documentación: https://decolecta.gitbook.io/docs (Authorization: Bearer; GET /v1/reniec/dni y /v1/sunat/ruc).
  *
  * - Solo el servidor llama al proveedor; el token nunca llega al navegador ni a los registros.
@@ -32,7 +32,8 @@ const rucBody = z.object({ razon_social: text, direccion: text, estado: text, co
 
 function config() {
   const token = process.env.DOCUMENT_LOOKUP_TOKEN?.trim();
-  const provider = process.env.DOCUMENT_LOOKUP_PROVIDER?.trim();
+  // Decolecta es el único proveedor: vacío equivale a «decolecta», así basta con pegar el token.
+  const provider = process.env.DOCUMENT_LOOKUP_PROVIDER?.trim().toLowerCase() || "decolecta";
   if (provider !== "decolecta" || !token) return null;
   return { token, url: (process.env.DOCUMENT_LOOKUP_URL?.trim() || DEFAULT_URL).replace(/\/+$/, "") };
 }
