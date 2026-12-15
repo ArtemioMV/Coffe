@@ -127,28 +127,9 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
   return (
     <>
       {error && <p role="alert" className="error-banner">{error}</p>}
-      <div className="section-actions">
-        <PanelButton label="Agregar plato" title="Agregar a la carta" description="El plato se publica disponible; luego puedes agotarlo o desactivarlo." variant="default" className="button-primary">
-          {close => <ProductForm data={data} close={close} busy={busy} run={run} />}
-        </PanelButton>
-        <PanelButton label="Agregar categoría" title="Nueva categoría" modal>
-          {close => (
-            <form
-              onSubmit={e => {
-                e.preventDefault();
-                const values = Object.fromEntries(new FormData(e.currentTarget));
-                void run(async () => { await mutation("categories", values); close(); }, `Categoría «${String(values.name).trim()}» creada.`);
-              }}
-            >
-              <label>Nombre<input name="name" required minLength={2} maxLength={80} /></label>
-              <div className="order-actions">
-                <Button className="button-primary" disabled={busy}>Crear categoría</Button>
-                <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
-              </div>
-            </form>
-          )}
-        </PanelButton>
-      </div>
+
+      <CategoriesAdmin categories={data.categories} counts={counts} run={run} busy={busy} loaded={loaded}
+        onShow={id => { setCategoryFilter(id); setQuery(""); document.getElementById("carta-tabla")?.scrollIntoView({ block: "start" }); }} />
 
       <SidePanel open={Boolean(editing)} onClose={() => setEditing(null)} title={editing ? `Editar «${editing.name}»` : "Editar plato"}>
         {editing && <ProductForm data={data} product={editing} close={() => setEditing(null)} busy={busy} run={run} />}
@@ -162,7 +143,10 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
 
       <section className="surface table-scroll" aria-labelledby="carta-tabla" aria-busy={!loaded}>
         <div className="table-head">
-          <h2 id="carta-tabla">Platos y bebidas de la carta</h2>
+          <div>
+            <h2 id="carta-tabla">Platos y bebidas de la carta</h2>
+            {loaded && <p className="small-note table-summary">{data.products.length === 1 ? "1 plato" : `${data.products.length} platos`} · {data.products.filter(p => p.active && p.available).length} disponibles</p>}
+          </div>
           <div className="table-filters">
             <Select aria-label="Filtrar por categoría" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}
               placeholder="Todas las categorías" options={data.categories.map(c => ({ value: c.id, label: `${c.name} (${counts.get(c.id) ?? 0})` }))} />
@@ -171,6 +155,9 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
               <span className="sr-only">Buscar plato o categoría</span>
               <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar plato o categoría" />
             </label>
+            <PanelButton label="Agregar plato" title="Agregar a la carta" description="El plato se publica disponible; luego puedes agotarlo o desactivarlo." variant="default" className="button-primary">
+              {close => <ProductForm data={data} close={close} busy={busy} run={run} />}
+            </PanelButton>
           </div>
         </div>
         <table>
@@ -211,9 +198,6 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
         </table>
         <Pagination {...paged} onPage={paged.setPage} label="platos" />
       </section>
-
-      <CategoriesAdmin categories={data.categories} counts={counts} run={run} busy={busy}
-        onShow={id => { setCategoryFilter(id); setQuery(""); document.getElementById("carta-tabla")?.scrollIntoView({ block: "start" }); }} />
     </>
   );
 }

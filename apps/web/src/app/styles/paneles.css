@@ -34,6 +34,8 @@
 /* Encabezado de tabla con título y buscador */
 .table-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: .75rem; }
 .table-head h2 { margin: 0; font-size: 1.05rem; }
+/* Resumen bajo el título de una tabla («8 categorías · todas visibles en la carta»). */
+.table-head .table-summary { margin: .15rem 0 0; }
 .table-search { flex: 0 1 18rem; }
 
 /* Te escuchamos: sugerencias y valoraciones lado a lado */

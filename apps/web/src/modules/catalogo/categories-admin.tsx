@@ -4,7 +4,8 @@ import { Button } from "@restaurant/ui";
 import { mutation, type Run } from "@/lib/client";
 import { ActionMenu } from "@/components/action-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { SidePanel } from "@/components/side-panel";
+import { PanelButton, SidePanel } from "@/components/side-panel";
+import { Pagination, usePaged } from "@/components/pagination";
 
 export type AdminCategory = { id: string; name: string; active: boolean; position: number; startTime: string | null; endTime: string | null; version: number };
 
@@ -15,18 +16,23 @@ const save = (c: AdminCategory, change: Partial<AdminCategory>) => mutation("ope
 });
 
 /**
- * Categorías de la carta: lista con cuántos platos tiene cada una, horario y estado, y su menú «⋮»
- * (editar, ver sus platos, subir o bajar en la carta, ocultar o mostrar). Es el único lugar donde se gestionan.
+ * Categorías de la carta: va primero en la vista Carta, con cuántas hay y cuántas se ven, cuántos platos
+ * tiene cada una, horario, estado y su menú «⋮» (editar, ver sus platos, subir o bajar, ocultar o mostrar).
+ * Es el único lugar donde se crean y gestionan.
  */
-export function CategoriesAdmin({ categories, counts, run, busy, onShow }: {
+export function CategoriesAdmin({ categories, counts, run, busy, loaded, onShow }: {
   categories: AdminCategory[];
   counts: Map<string, number>;
   run: Run;
   busy: boolean;
+  loaded: boolean;
   onShow: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [disabling, setDisabling] = useState<AdminCategory | null>(null);
+  const paged = usePaged(categories, 12);
+  const visible = categories.filter(c => c.active).length;
+  const summary = categories.length === 1 ? "1 categoría" : `${categories.length} categorías`;
   /** Cambia el orden en la carta: se guarda la lista completa (con versiones) en una sola operación. */
   function move(index: number, step: -1 | 1) {
     const order = [...categories];
@@ -35,13 +41,33 @@ export function CategoriesAdmin({ categories, counts, run, busy, onShow }: {
     void run(() => mutation("operations/categories/order", order.map(c => ({ id: c.id, version: c.version })), "PUT"), `«${item.name}» ${step < 0 ? "sube" : "baja"} en la carta.`);
   }
   return (
-    <section className="surface table-scroll" aria-labelledby="categorias-tabla">
-      <div className="table-head"><h2 id="categorias-tabla">Categorías</h2></div>
+    <section className="surface table-scroll" aria-labelledby="categorias-tabla" aria-busy={!loaded}>
+      <div className="table-head">
+        <div>
+          <h2 id="categorias-tabla">Categorías</h2>
+          {loaded && <p className="small-note table-summary">{summary} · {visible === categories.length ? "todas visibles en la carta" : `${visible} visibles en la carta`}</p>}
+        </div>
+        <PanelButton label="Agregar categoría" title="Nueva categoría" modal>
+          {close => (
+            <form onSubmit={e => {
+              e.preventDefault();
+              const values = Object.fromEntries(new FormData(e.currentTarget));
+              void run(async () => { await mutation("categories", values); close(); }, `Categoría «${String(values.name).trim()}» creada.`);
+            }}>
+              <label>Nombre<input name="name" required minLength={2} maxLength={80} /></label>
+              <div className="order-actions">
+                <Button className="button-primary" disabled={busy}>Crear categoría</Button>
+                <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>
+              </div>
+            </form>
+          )}
+        </PanelButton>
+      </div>
       <table>
         <caption className="sr-only">Categorías de la carta</caption>
         <thead><tr><th>Categoría</th><th className="numeric">Platos</th><th>Horario</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
         <tbody>
-          {categories.map((c, index) => (
+          {paged.pageItems.map(c => { const index = categories.indexOf(c); return (
             <tr key={c.id}>
               <td><strong>{c.name}</strong></td>
               <td className="numeric">{counts.get(c.id) ?? 0}</td>
@@ -61,10 +87,11 @@ export function CategoriesAdmin({ categories, counts, run, busy, onShow }: {
                 </div>
               </td>
             </tr>
-          ))}
-          {!categories.length && <tr><td colSpan={5}>Todavía no hay categorías. Crea la primera con «Agregar categoría».</td></tr>}
+          ); })}
+          {!categories.length && <tr><td colSpan={5}>{loaded ? "Todavía no hay categorías. Crea la primera con «Agregar categoría»." : "Cargando categorías…"}</td></tr>}
         </tbody>
       </table>
+      <Pagination {...paged} onPage={paged.setPage} label="categorías" />
 
       <SidePanel open={Boolean(editing)} onClose={() => setEditing(null)} title={editing ? `Editar «${editing.name}»` : "Editar categoría"} modal>
         {editing && (
