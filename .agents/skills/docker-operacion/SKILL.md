@@ -36,8 +36,8 @@ npm run worker        # otra terminal
 | Servicio | Modo dev (`infra:up`) | Variable |
 |---|---|---|
 | Web/API Next.js | http://localhost:3000 | `APP_ORIGIN` |
-| PostgreSQL | `127.0.0.1:55432` | `DATABASE_URL`, `POSTGRES_*` |
-| Redis único (`noeviction`, AOF; caché con vencimiento + cola) | `127.0.0.1:56379` | `REDIS_URL` |
+| PostgreSQL | `127.0.0.1:35432` | `DATABASE_URL`, `POSTGRES_*` |
+| Redis único (`noeviction`, AOF; caché con vencimiento + cola) | `127.0.0.1:36379` | `REDIS_URL`, `REDIS_PORT` |
 
 Los atajos usan `scripts/stack.mjs`: en Windows, Compose 5 construye con Bake y falla con «additional privileges requested» (la ruta llega como `c:\`); el script fija `BUILDX_BAKE_ENTITLEMENTS_FS=0`. No ejecutar `docker compose build` a mano sin esa variable.
 
@@ -75,4 +75,4 @@ Solo Nginx publica puertos (443 y 80 para redirección); web, worker, PostgreSQL
 
 ## Problemas frecuentes
 
-Docker no responde → abrir Docker Desktop y esperar el motor Linux. Puerto ocupado → cambiar `POSTGRES_PORT`/`REDIS_*_PORT` en `.env` (y `DATABASE_URL`) y volver a levantar. `AUTH_SECRET` inválido → `npm run env:setup`. Cliente Prisma desactualizado → `npm run db:generate`.
+Docker no responde → abrir Docker Desktop y esperar el motor Linux. Puerto ocupado → cambiar `POSTGRES_PORT`/`REDIS_PORT` en `.env` (y `DATABASE_URL`) y volver a levantar. `AUTH_SECRET` inválido → `npm run env:setup`. Cliente Prisma desactualizado → `npm run db:generate`.

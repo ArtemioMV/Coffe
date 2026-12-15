@@ -44,7 +44,9 @@ npm run db:deploy
 npm run dev
 ```
 
-`infra:up` levanta solo PostgreSQL y Redis y abre sus puertos **solo en este equipo** (`127.0.0.1`): 55432 (PostgreSQL) y 56379 (Redis). Web en http://localhost:3000; worker en otra terminal con `npm run worker`. `npm run test:e2e` necesita este modo (crea su base temporal en ese PostgreSQL); las unitarias y de integración no dependen de Docker.
+`infra:up` levanta solo PostgreSQL y Redis y abre sus puertos **solo en este equipo** (`127.0.0.1`): 35432 (PostgreSQL) y 36379 (Redis). Web en http://localhost:3000. Inicia el worker en otra terminal con `npm run worker`. `npm run test:e2e` necesita este modo (crea su base temporal en ese PostgreSQL). Las unitarias y de integración no dependen de Docker.
+
+Si ya tenías los puertos anteriores, ejecuta `npm run env:setup -- --update-dev-ports`. El comando respalda el `.env` y actualiza los puertos anteriores y sus URL locales sin mostrar credenciales.
 
 Datos demo, solo en desarrollo:
 
@@ -62,7 +64,7 @@ Correos demo y contraseña local: [docs/DESARROLLO.md](docs/DESARROLLO.md). Nunc
 - `npm run stack:down` y `docker compose -f compose.yml down` conservan los volúmenes. **Nunca** añadir `-v`: borra la base y la cola.
 - Cambiar credenciales en `.env` no actualiza una base ya inicializada.
 - Los atajos `stack:*` e `infra:up` usan `scripts/stack.mjs`, que además evita una pregunta de permisos de Docker Bake en Windows («additional privileges requested»).
-- Si el puerto 55432 está ocupado por `scripts/postgres-local.mjs`, detén esa instancia antes de `infra:up`; sus datos permanecen en `.cache/postgres`.
+- Si el puerto 35432 está ocupado por `scripts/postgres-local.mjs`, detén esa instancia antes de `infra:up`. Sus datos permanecen en `.cache/postgres`.
 
 Guía de variables, pruebas y límites: [docs/DESARROLLO.md](docs/DESARROLLO.md).
 

@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 const databaseDir = resolve(".cache/postgres");
 if (process.env.NODE_ENV === "production") throw new Error("Herramienta exclusiva de desarrollo");
 const cluster = new EmbeddedPostgres({ databaseDir, user: process.env.POSTGRES_USER || "restaurant", password: process.env.POSTGRES_PASSWORD,
-  port: Number(process.env.POSTGRES_PORT || 55432), persistent: true, authMethod: "scram-sha-256",
+  port: Number(process.env.POSTGRES_PORT || 35432), persistent: true, authMethod: "scram-sha-256",
   createPostgresUser: false, autoRehydrateSymlinks: true, postgresFlags: ["-c", "listen_addresses=127.0.0.1"],
   initdbFlags: ["--encoding=UTF8"], onLog: () => {}, onError: message => { if (String(message).includes("FATAL")) console.error("postgres_fatal"); }
 });
