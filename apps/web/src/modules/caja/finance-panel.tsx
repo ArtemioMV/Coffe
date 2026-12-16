@@ -98,14 +98,20 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
             <div className="table-scroll">
               <table>
                 <caption className="sr-only">Documentos emitidos</caption>
-                <thead><tr><th>Documento</th><th>Fecha</th><th className="numeric">Importe</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+                <thead><tr><th>Documento</th><th className="hide-narrow">Fecha</th><th className="numeric">Importe</th><th className="hide-narrow">Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
                 <tbody>
-                  {documents.pageItems.map(d => (
+                  {documents.pageItems.map(d => {
+                    const statusLabel = documentStatusLabel(d.status, d.annulled);
+                    return (
                     <tr key={d.id}>
-                      <td><strong>{name(d)}</strong>{d.environment === "beta" && d.type !== "TICKET" && <small>Prueba (beta), sin valor tributario</small>}</td>
-                      <td>{dateTime(d.createdAt)}</td>
+                      <td>
+                        <strong>{name(d)}</strong>
+                        {d.environment === "beta" && d.type !== "TICKET" && <small>Prueba (beta), sin valor tributario</small>}
+                        <small className="show-narrow">{statusLabel} · {dateTime(d.createdAt)}</small>
+                      </td>
+                      <td className="hide-narrow">{dateTime(d.createdAt)}</td>
                       <td className="numeric">{money(d.total)}</td>
-                      <td>{documentStatusLabel(d.status, d.annulled)}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
+                      <td className="hide-narrow">{statusLabel}{d.cdrDescription && <small>{d.cdrDescription}</small>}{d.error && <small>{d.error}</small>}</td>
                       <td>
                         <div className="row-actions">
                           <ActionMenu label={`Acciones de ${name(d)}`} actions={[
@@ -118,7 +124,8 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

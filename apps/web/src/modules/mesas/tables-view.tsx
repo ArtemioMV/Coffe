@@ -156,20 +156,21 @@ function PrimaryAction({ table, user, run, busy, resolved }: { table: Table; use
 function TablesList({ tables, all, ordersOf, user, run, busy }: { tables: Table[]; all: Table[]; ordersOf: (table: Table) => Order[]; user: User; run: Run; busy: boolean }) {
   const paged = usePaged(tables, 15);
   return (
-    <section className="surface table-scroll" aria-labelledby="mesas-lista">
+    <section className="surface" aria-labelledby="mesas-lista">
       <h3 id="mesas-lista" className="sr-only">Lista de mesas</h3>
+      <div className="table-scroll">
       <table>
-        <thead><tr><th>Mesa</th><th>Zona</th><th className="numeric">Asientos</th><th>Estado</th><th>Mozo</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Mesa</th><th className="hide-narrow">Zona</th><th className="numeric hide-narrow">Asientos</th><th>Estado</th><th className="hide-narrow">Mozo</th><th><span className="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {paged.pageItems.map(table => {
             const st = stateOf(table);
             return (
               <tr key={table.id}>
-                <td><strong>{table.name}</strong></td>
-                <td>{table.zone}</td>
-                <td className="numeric">{table.seats}</td>
+                <td><strong>{table.name}</strong><small className="show-narrow">{table.zone} · {table.seats} asientos{table.attentions[0]?.waiter.name ? ` · ${table.attentions[0].waiter.name}` : ""}</small></td>
+                <td className="hide-narrow">{table.zone}</td>
+                <td className="numeric hide-narrow">{table.seats}</td>
                 <td><span className="mesa-tile-state"><span className={`dot dot-${st}`} aria-hidden /> {stateLabel[st]}</span></td>
-                <td>{table.attentions[0]?.waiter.name ?? "—"}</td>
+                <td className="hide-narrow">{table.attentions[0]?.waiter.name ?? "—"}</td>
                 <td><div className="row-actions"><TableMenu table={table} tables={all} user={user} run={run} busy={busy} resolved={resolvedFor(ordersOf(table))} /></div></td>
               </tr>
             );
@@ -177,6 +178,7 @@ function TablesList({ tables, all, ordersOf, user, run, busy }: { tables: Table[
           {!paged.total && <tr><td colSpan={6}>No hay mesas que coincidan con este filtro.</td></tr>}
         </tbody>
       </table>
+      </div>
       <Pagination {...paged} onPage={paged.setPage} label="mesas" />
     </section>
   );
@@ -211,14 +213,12 @@ function TableOrders({ orders, onCollect }: { orders: Order[]; onCollect?: (acco
                 </ul>
               </div>
             ))}
-            {group.some(o => !["CANCELLED", "REJECTED"].includes(o.status)) && (
+            {billable.length > 0 && (
               <div className="mesa-account-foot">
                 <span>Saldo: <strong>{money(due / 100)}</strong></span>
-                {billable.length > 0 && (
-                  <Link className="text-link mesa-ticket-link" href={`/panel/ticket/${group[0].id}?tipo=precuenta`}>
-                    <Printer size={13} aria-hidden /> Precuenta
-                  </Link>
-                )}
+                <Link className="text-link mesa-ticket-link" href={`/panel/ticket/${group[0].id}?tipo=precuenta`}>
+                  <Printer size={13} aria-hidden /> Precuenta
+                </Link>
                 {onCollect && due > 0 && (
                   <Button className="button-primary" onClick={() => onCollect(accountKey(group[0]))}>Cobrar en caja</Button>
                 )}

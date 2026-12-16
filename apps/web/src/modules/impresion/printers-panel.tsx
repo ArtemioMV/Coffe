@@ -43,7 +43,7 @@ export function PrintersPanel({ execute, refresh }: { execute: Execute; refresh:
         {close => <PrinterForm stations={data.stations} execute={execute} onDone={close} />}
       </PanelButton>
     }>
-      <EntityList items={data.printers} getKey={p => p.id} getName={p => p.name} entity="impresora" plural="impresoras"
+      <EntityList items={data.printers} getKey={p => p.id} getName={p => p.name} entity="impresora" plural="impresoras" modal={false}
         empty="Todavía no hay impresoras. Agrega la de cocina, la de barra o la de caja con su IP local."
         getLabel={p => <>{p.name}<small> · {p.host}:{p.port} · {p.width} mm · {prints(p)}{p.autoPrint && p.stations.length ? " · comanda automática" : ""}</small>{!p.active && <small> · Desactivada</small>}</>}
         actions={p => [p.active && { label: "Imprimir prueba", onSelect: () => void execute(`printers/${p.id}/test`, {}) }]}
@@ -145,7 +145,7 @@ function JobsBlock({ jobs, execute }: { jobs: Job[]; execute: Execute }) {
             <td className="hide-narrow">{dateTime(j.createdAt)}</td><td className="hide-narrow">{j.printer.name}</td>
             <td>{j.title}<small className="show-narrow">{j.printer.name} · {dateTime(j.createdAt)}</small></td>
             <td>{jobStatus[j.status] ?? j.status}{j.status === "FAILED" && j.error && <small className="cell-note">{j.error}</small>}</td>
-            <td>{j.status === "FAILED" && <ActionMenu label={`Acciones de ${j.title}`} actions={[{ label: "Reintentar", onSelect: () => void execute(`print-jobs/${j.id}/retry`, {}) }]} />}</td>
+            <td>{j.status === "FAILED" && <div className="row-actions"><ActionMenu label={`Acciones de ${j.title}`} actions={[{ label: "Reintentar", onSelect: () => void execute(`print-jobs/${j.id}/retry`, {}) }]} /></div>}</td>
           </tr>)}</tbody>
         </table></div>
         <Pagination {...page} onPage={page.setPage} label="trabajos" />

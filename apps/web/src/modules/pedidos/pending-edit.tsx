@@ -1,10 +1,10 @@
 "use client";
 import { Button } from "@restaurant/ui";
-import { mutation, type Order } from "@/lib/client";
+import { mutation, type Order, type Run } from "@/lib/client";
 import { PanelButton } from "@/components/side-panel";
 
 /** Corrección de un pedido QR antes de confirmarlo, en panel lateral (antes era un acordeón dentro de la tarjeta). */
-export function PendingEdit({ order, busy, run }: { order: Order; busy: boolean; run: (task: () => Promise<unknown>) => Promise<void> }) {
+export function PendingEdit({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
   return (
     <PanelButton label="Corregir antes de confirmar" title={`Corregir pedido de la mesa ${order.tableName}`} description="Cantidad 0 retira el plato. Para rechazar toda la solicitud usa «Rechazar».">
       {close => (
@@ -15,7 +15,7 @@ export function PendingEdit({ order, busy, run }: { order: Order; busy: boolean;
             const items = order.items
               .map(item => ({ productId: item.productId, expectedPrice: item.basePrice ?? item.price, optionIds: item.modifiers?.map(o => o.id) ?? [], quantity: Number(data.get(`qty-${item.id}`)), notes: String(data.get(`notes-${item.id}`) || "") }))
               .filter(item => item.quantity > 0);
-            void run(async () => { await mutation(`orders/${order.id}/edit`, { version: order.version, items, notes: String(data.get("notes") || "") }); close(); });
+            void run(async () => { await mutation(`orders/${order.id}/edit`, { version: order.version, items, notes: String(data.get("notes") || "") }); close(); }, "Corrección del pedido guardada.");
           }}
         >
           {order.items.map(item => (

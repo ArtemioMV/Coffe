@@ -3,7 +3,7 @@
 .kitchen-overview > div svg { color: var(--carmine); }
 .kitchen-overview strong { font-size: 1.15rem; color: var(--brand-ink); font-variant-numeric: tabular-nums; }
 .kitchen-station-tabs { display: inline-flex; align-items: center; gap: .25rem; padding: .2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
-.kitchen-station-tabs button { display: inline-flex; align-items: center; gap: .3rem; min-height: calc(var(--control-height) - .4rem - 2px); padding: .15rem .75rem; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: var(--control-text); font-weight: 600; transition: background-color .15s, color .15s; }
+.kitchen-station-tabs button { display: inline-flex; align-items: center; gap: .3rem; min-height: var(--control-height); padding: .15rem .75rem; border-radius: 6px; background: transparent; color: var(--ink-secondary); font-size: var(--control-text); font-weight: 600; transition: background-color .15s, color .15s; }
 .kitchen-station-tabs button:hover:not(.active) { color: var(--brand-ink); background: var(--paper); }
 .kitchen-station-tabs button.active { background: var(--carmine); color: #fff; }
 .kitchen-station-tabs button.active svg { color: #fff; }

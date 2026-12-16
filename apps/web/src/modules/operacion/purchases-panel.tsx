@@ -42,18 +42,22 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
         <div className="table-scroll">
           <table>
             <caption className="sr-only">Compras registradas</caption>
-            <thead><tr><th>Proveedor</th><th>Fecha</th><th className="numeric">Insumos</th><th className="numeric">Importe</th><th>Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+            <thead><tr><th>Proveedor</th><th className="hide-narrow">Fecha</th><th className="numeric hide-narrow">Insumos</th><th className="numeric hide-narrow">Importe</th><th className="hide-narrow">Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
             <tbody>
-              {pagedPurchases.pageItems.map(p => (
+              {pagedPurchases.pageItems.map(p => {
+                const total = money(p.lines.reduce((sum, l) => sum + Number(l.quantity) * Number(l.unitCost), 0).toFixed(2));
+                const statusText = purchaseStatus[p.status] ?? p.status;
+                return (
                 <tr key={`${p.id}-${p.version}`}>
-                  <td><strong>{p.supplier.name}</strong></td>
-                  <td>{p.createdAt ? dateTime(p.createdAt) : "—"}</td>
-                  <td className="numeric">{p.lines.length}</td>
-                  <td className="numeric">{money(p.lines.reduce((sum, l) => sum + Number(l.quantity) * Number(l.unitCost), 0).toFixed(2))}</td>
-                  <td>{purchaseStatus[p.status] ?? p.status}</td>
+                  <td><strong>{p.supplier.name}</strong><small className="show-narrow">{statusText} · {total}{p.createdAt ? ` · ${dateTime(p.createdAt)}` : ""}</small></td>
+                  <td className="hide-narrow">{p.createdAt ? dateTime(p.createdAt) : "—"}</td>
+                  <td className="numeric hide-narrow">{p.lines.length}</td>
+                  <td className="numeric hide-narrow">{total}</td>
+                  <td className="hide-narrow">{statusText}</td>
                   <td><div className="row-actions">{p.status !== "RECEIVED" && <PurchaseReceipt purchase={p} data={data} execute={execute} />}</div></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -90,7 +94,7 @@ function PurchaseForm({ data, execute, close }: { data: Meta; execute: Execute; 
     }}>
       <label>Proveedor<Select name="supplier" required placeholder="Elige el proveedor" options={data.suppliers.filter(s => s.active).map(s => ({ value: s.id, label: s.name }))} /></label>
       {lines.map((id, index) => (
-        <fieldset key={id} className="purchase-line">
+        <fieldset key={id} className="settings-group">
           <legend>Insumo {index + 1}</legend>
           <div className="operation-fields">
             <label>Insumo<Select name={`material-${id}`} required placeholder="Elige el insumo" options={materials} /></label>
@@ -110,7 +114,7 @@ function PurchaseForm({ data, execute, close }: { data: Meta; execute: Execute; 
 
 function PurchaseReceipt({ purchase: p, data, execute }: { purchase: Meta["purchases"][number]; data: Meta; execute: Execute }) {
   const key = useRef("");
-  return <PanelButton label="Recibir" title={`Recepción · ${p.supplier.name}`} description="Indica lo recibido por insumo; una recepción parcial se completa después." wide>
+  return <PanelButton label="Recibir" title={`Recepción · ${p.supplier.name}`} description="Indica lo recibido por insumo; una recepción parcial se completa después.">
     {close => (
       <form onChange={() => { key.current = ""; }} onSubmit={e => {
         e.preventDefault(); const values = new FormData(e.currentTarget); key.current ||= crypto.randomUUID();

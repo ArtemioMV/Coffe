@@ -8,7 +8,7 @@ import { ActionMenu, type MenuAction } from "./action-menu";
  * Lista paginada de registros editables: cada fila muestra su nombre y su menú «⋮». «Editar» abre el formulario
  * en un panel lateral; `render` recibe `close` para cerrarlo al guardar. `actions` agrega acciones propias.
  */
-export function EntityList<T>({ items, getKey, getLabel, getName, render, entity, plural, action = "Editar", actions, empty = "Todavía no hay registros.", pageSize = 8 }: {
+export function EntityList<T>({ items, getKey, getLabel, getName, render, entity, plural, action = "Editar", actions, empty = "Todavía no hay registros.", pageSize = 8, modal = true }: {
   items: T[];
   getKey: (item: T) => string;
   getLabel: (item: T) => ReactNode;
@@ -23,6 +23,7 @@ export function EntityList<T>({ items, getKey, getLabel, getName, render, entity
   actions?: (item: T) => (MenuAction | false | null | undefined)[];
   empty?: string;
   pageSize?: number;
+  modal?: boolean;
 }) {
   const paged = usePaged(items, pageSize);
   const [editing, setEditing] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export function EntityList<T>({ items, getKey, getLabel, getName, render, entity
         ))}
       </ul>
       <Pagination {...paged} onPage={paged.setPage} label={plural ?? `${entity}s`} />
-      <SidePanel open={Boolean(current)} onClose={close} title={`${action} ${entity}`} modal>
+      <SidePanel open={Boolean(current)} onClose={close} title={`${action} ${entity}`} modal={modal}>
         {current && render(current, close)}
       </SidePanel>
     </>

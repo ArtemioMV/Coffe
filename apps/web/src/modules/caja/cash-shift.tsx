@@ -157,10 +157,10 @@ function ReconciliationDetails({ shift }: { shift: Reconciliation }) {
       <p><strong>{outcomeLabel[shift.outcome]}</strong> · {dateTime(shift.closedAt)}</p>
       <p className="small-note">Apertura {dateTime(shift.openedAt)} · fondo inicial {money(shift.opening)}</p>
       {shift.difference && <div className="table-scroll"><table>
-        <thead><tr><th scope="col">Medio</th><th scope="col">Esperado</th><th scope="col">Contado</th><th scope="col">Diferencia</th></tr></thead>
+        <thead><tr><th scope="col">Medio</th><th scope="col" className="numeric hide-narrow">Esperado</th><th scope="col" className="numeric hide-narrow">Contado</th><th scope="col" className="numeric">Diferencia</th></tr></thead>
         <tbody>{paymentMethods.map(({ value, label }) => {
           const difference = shift.difference?.[value];
-          return <tr key={value}><th scope="row">{label}</th><td>{display(shift.expected?.[value])}</td><td>{display(shift.counted?.[value])}</td><td>{difference !== undefined && Number(difference) !== 0 ? `${Number(difference) < 0 ? "Faltante" : "Sobrante"} ${money(Math.abs(Number(difference)))}` : display(difference)}</td></tr>;
+          return <tr key={value}><th scope="row">{label}<small className="show-narrow">Esp. {display(shift.expected?.[value])} · Cont. {display(shift.counted?.[value])}</small></th><td className="numeric hide-narrow">{display(shift.expected?.[value])}</td><td className="numeric hide-narrow">{display(shift.counted?.[value])}</td><td className="numeric">{difference !== undefined && Number(difference) !== 0 ? `${Number(difference) < 0 ? "Faltante" : "Sobrante"} ${money(Math.abs(Number(difference)))}` : display(difference)}</td></tr>;
         })}</tbody>
       </table></div>}
     </div>

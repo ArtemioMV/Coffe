@@ -1,11 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@restaurant/ui";
-import { api, mutation, dateTime } from "@/lib/client";
+import { api, mutation, dateTime, type Run } from "@/lib/client";
 import { SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 
-type Run = (task: () => Promise<unknown>) => Promise<void>;
 type Claim = { id: string; number: number; name: string; email: string; kind: string; status: string; detail: string; request: string; response: string | null; createdAt: string; deadline: { dueDate: string; overdue: boolean; businessDaysLeft: number; calendarMissing: boolean } };
 
 const claimStatus: Record<string, string> = { RECIBIDO: "Por responder", RESPONDIDO: "Respondida" };
@@ -48,19 +47,19 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
         <div className="table-head"><h2 id="libro-titulo">Libro de Reclamaciones</h2></div>
         <div className="table-scroll" role="region" aria-label="Hojas de reclamación" tabIndex={0}>
         <table>
-          <thead><tr><th>Hoja</th><th>Tipo</th><th>Consumidor</th><th>Fecha</th><th>Vence</th><th>Estado</th><th aria-label="Acciones" /></tr></thead>
+          <thead><tr><th>Hoja</th><th className="hide-narrow">Tipo</th><th>Consumidor</th><th className="hide-narrow">Fecha</th><th className="hide-narrow">Vence</th><th className="hide-narrow">Estado</th><th aria-label="Acciones" /></tr></thead>
           <tbody>
             {claims.pageItems.map(c => (
               <tr key={c.id}>
                 <td><strong>#{c.number}</strong></td>
-                <td>{c.kind}</td>
-                <td>{c.name}<small>{c.email}</small></td>
-                <td>{dateTime(c.createdAt)}</td>
-                <td>{c.response ? "—" : c.deadline.overdue
+                <td className="hide-narrow">{c.kind}</td>
+                <td>{c.name}<small>{c.email}</small><small className="show-narrow">{c.kind} · {claimStatus[c.status] ?? c.status}</small></td>
+                <td className="hide-narrow">{dateTime(c.createdAt)}</td>
+                <td className="hide-narrow">{c.response ? "—" : c.deadline.overdue
                   ? <span className="badge status-rejected">{c.deadline.calendarMissing ? "Pasó la fecha estimada" : "Vencida"} · {day(c.deadline.dueDate)}</span>
                   : `${day(c.deadline.dueDate)} · ${c.deadline.businessDaysLeft} día(s) hábil(es)`}
                   {!c.response && c.deadline.calendarMissing && <small>Estimado: faltan feriados en Configuración</small>}</td>
-                <td><span className={`badge ${c.response ? "status-ready" : "status-awaiting_waiter"}`}>{claimStatus[c.status] ?? c.status}</span></td>
+                <td className="hide-narrow"><span className={`badge ${c.response ? "status-ready" : "status-awaiting_waiter"}`}>{claimStatus[c.status] ?? c.status}</span></td>
                 <td><Button variant="outline" onClick={() => setOpen(c)}>{c.response ? "Ver hoja" : "Ver y responder"}</Button></td>
               </tr>
             ))}
@@ -88,7 +87,7 @@ export function FeedbackView({ run, refresh, busy }: { run: Run; refresh: number
                 onSubmit={e => {
                   e.preventDefault();
                   const values = Object.fromEntries(new FormData(e.currentTarget));
-                  void run(async () => { await mutation(`claims/${open.id}`, values, "PATCH"); setOpen(null); });
+                  void run(async () => { await mutation(`claims/${open.id}`, values, "PATCH"); setOpen(null); }, `Respuesta a la hoja #${open.number} registrada.`);
                 }}
               >
                 <label>Respuesta al consumidor<textarea name="response" required minLength={10} maxLength={4000} rows={6} /></label>

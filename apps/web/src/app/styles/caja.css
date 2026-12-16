@@ -11,6 +11,7 @@
 .cash-shift-head h2 { margin: 0 0 .15rem; font-size: 1.05rem; }
 .cash-shift-head p { margin: 0; font-size: .875rem; color: var(--ink-secondary); }
 .cash-shift form { margin-top: .9rem; }
+.cash-shift label .small-note { margin-top: 0; }
 .cash-arqueo { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .cash-arqueo h3 { margin: 0 0 .5rem; font-size: .95rem; }
 
@@ -69,7 +70,10 @@
 @media (max-width: 640px) { .cash-document-list li, .cash-payments li { grid-template-columns: minmax(0, 1fr); gap: .15rem; } }
 
 .split-people { max-width: 9rem; }
+.split-items { display: grid; gap: .35rem; margin-bottom: .9rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.split-payment { margin-top: .5rem; }
 .split-parts { display: grid; gap: .3rem; margin: 0 0 .6rem; padding: 0; list-style: none; }
+.split-parts .text-link { min-height: var(--control-height); display: inline-flex; align-items: center; }
 .split-parts li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--line); font-size: var(--control-text); }
 .split-parts li.is-picked span { color: var(--muted); text-decoration: line-through; }
 .split-parts strong { font-variant-numeric: tabular-nums; }

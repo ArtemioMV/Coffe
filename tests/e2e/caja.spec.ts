@@ -41,10 +41,11 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
   }
   await expect(page.getByText(/Abierto desde/)).toBeVisible();
 
-  // Controles de formulario con un solo tamaño: el selector «Por cobrar / Pagadas» mide lo mismo que el buscador.
+  // Controles de formulario con un solo tamaño: el selector «Por cobrar / Pagadas» mide lo mismo que el buscador
+  // (su caja con borde, .search-field; el campo de dentro no lleva borde).
   const sizes = await page.evaluate(() => ({
     choice: Math.round(document.querySelector<HTMLElement>(".cash-list .choice")!.getBoundingClientRect().height),
-    search: Math.round(document.querySelector<HTMLElement>(".cash-list input[type=search]")!.getBoundingClientRect().height)
+    search: Math.round(document.querySelector<HTMLElement>(".cash-list .search-field")!.getBoundingClientRect().height)
   }));
   expect(sizes.search).toBeGreaterThanOrEqual(36);
   expect(sizes.choice).toBe(sizes.search);

@@ -76,14 +76,14 @@ export function AdminHome({ run, busy }: { run: Run; busy: boolean }) {
         <div className="table-scroll">
           <table>
             <caption className="sr-only">Diapositivas de la portada</caption>
-            <thead><tr><th className="numeric">N.º</th><th>Título</th><th>Color</th><th>Al lado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+            <thead><tr><th className="numeric hide-narrow">N.º</th><th>Título</th><th className="hide-narrow">Color</th><th className="hide-narrow">Al lado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
             <tbody>
               {data.slides.map((slide, i) => (
                 <tr key={slide.id}>
-                  <td className="numeric">{i + 1}</td>
-                  <td><strong>{slide.title}</strong><small>{slide.eyebrow}</small></td>
-                  <td>{toneNames[slide.tone]}</td>
-                  <td>{visualName(slide)}</td>
+                  <td className="numeric hide-narrow">{i + 1}</td>
+                  <td><strong>{slide.title}</strong><small>{slide.eyebrow}</small><small className="show-narrow">#{i + 1} · {toneNames[slide.tone]} · {visualName(slide)}</small></td>
+                  <td className="hide-narrow">{toneNames[slide.tone]}</td>
+                  <td className="hide-narrow">{visualName(slide)}</td>
                   <td><div className="row-actions"><ActionMenu label={`Acciones de la diapositiva ${slide.title}`} actions={[
                     { label: "Editar", onSelect: () => setEditing(slide) },
                     i > 0 && { label: "Subir", disabled: busy, onSelect: () => move(i, -1) },
@@ -105,10 +105,12 @@ export function AdminHome({ run, busy }: { run: Run; busy: boolean }) {
               <label>Título de experiencias<input name="experiencesTitle" maxLength={80} required defaultValue={data.experiencesTitle} /></label>
               <label>Subtítulo de experiencias (opcional)<input name="experiencesIntro" maxLength={160} defaultValue={data.experiencesIntro} /></label>
               {[0, 1, 2, 3, 4, 5].map(i => (
-                <fieldset key={i} className="form-grid">
+                <fieldset key={i} className="settings-group">
                   <legend>Experiencia {i + 1} {i >= data.experiences.length && "(opcional)"}</legend>
-                  <label>Título<input name={`expTitle${i}`} maxLength={60} defaultValue={data.experiences[i]?.title} /></label>
-                  <label>Texto<input name={`expText${i}`} maxLength={200} defaultValue={data.experiences[i]?.text} /></label>
+                  <div className="form-grid">
+                    <label>Título<input name={`expTitle${i}`} maxLength={60} defaultValue={data.experiences[i]?.title} /></label>
+                    <label>Texto<input name={`expText${i}`} maxLength={200} defaultValue={data.experiences[i]?.text} /></label>
+                  </div>
                 </fieldset>
               ))}
               <label>Nota de «Ubícanos» (opcional)<textarea name="mapNote" rows={2} maxLength={240} defaultValue={data.mapNote} /></label>

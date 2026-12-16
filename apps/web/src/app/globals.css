@@ -80,7 +80,11 @@ label:has(> input[type="checkbox"]:disabled), label:has(> input[type="radio"]:di
 .settings-summary dd { margin: 0; }
 /* Cuadrícula de campos: columnas automáticas; los campos se alinean abajo aunque una etiqueta ocupe dos líneas. */
 .form-grid.form-grid-inline { grid-template-columns: minmax(0, 18rem) auto; justify-content: start; align-items: end; }
+.form-grid.recipe-row { grid-template-columns: minmax(0, 1fr) 9rem auto; align-items: end; }
 .form-grid > .button, .form-grid-inline > .button { margin-bottom: .85rem; }
+.icon-button { width: var(--control-height); padding: 0; }
+.edit-line { padding-bottom: .5rem; margin-bottom: .75rem; border-bottom: 1px solid var(--line); }
+.edit-line-name { margin: 0 0 .45rem; font-weight: 600; color: var(--ink); }
 .field-error { margin: -.4rem 0 .8rem; font-size: .8rem; color: var(--carmine); }
 fieldset { min-width: 0; }
 small { font-size: .8rem; color: var(--muted); }
@@ -170,7 +174,7 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .inline-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: .75rem; }
 .inline-form label { flex: 1; min-width: 140px; }
 .inline-form > .button { margin-bottom: .85rem; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; align-items: start; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; align-items: end; }
 .form-grid > label:has(> textarea), .form-grid > .form-grid-full, .form-grid > .order-actions { grid-column: 1 / -1; }
 .claim-receipt h3 { margin-top: 1rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); }
 
@@ -218,9 +222,9 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .workspace-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.1rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line); }
 .workspace-top h1 { font-size: 1.3rem; margin-bottom: .15rem; color: var(--brand-ink); }
 .connection { display: inline-flex; align-items: center; gap: .4rem; font-size: .78rem; color: var(--muted); }
-.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--green); box-shadow: 0 0 0 0 rgba(29, 116, 64, 0.45); animation: livePulse 2.4s ease-out infinite; }
-.status-dot.reconnecting { background: var(--gold); animation: none; }
-.status-dot.offline { background: var(--red); animation: none; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--green); }
+.status-dot.reconnecting { background: var(--gold); }
+.status-dot.offline { background: var(--red); }
 
 .access-heading { text-align: center; }
 .access-logo { display: block; width: 156px; height: 156px; object-fit: contain; margin: 0 auto 1rem; }
@@ -237,7 +241,7 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .catalog-category-details { margin-top: 1.25rem; }
 .user-role-label { margin: 0; }
 .toolbar, .order-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
-.filter-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .9rem; }
+.filter-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: .9rem; }
 .filter-row label { margin: 0; min-width: 200px; }
 .filter-row p { margin: 0; color: var(--muted); font-size: .8rem; }
 .orders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .85rem; align-items: start; }
@@ -248,6 +252,7 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .order-item { padding: .55rem 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
 .station-label { display: block; font-size: .75rem; color: var(--muted); }
 .item-instruction, .order-notes { margin: .45rem 0 0; padding: .4rem .6rem; background: var(--gold-light); border-left: 3px solid var(--gold-deep); font-size: .82rem; color: #5c3f10; }
+.table-head .order-actions { margin-top: 0; }
 .order-actions { margin-top: .75rem; }
 .qr-sheet { text-align: center; }
 .qr-sheet img { display: block; margin: .75rem auto; }
@@ -271,11 +276,6 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
   font-size: .83rem;
   color: var(--ink-secondary);
   box-shadow: var(--shadow-sm);
-  transition: transform .15s ease, border-color .15s ease;
-}
-.kpi-chip:hover {
-  border-color: var(--line-strong);
-  transform: translateY(-1px);
 }
 .kpi-chip svg {
   color: var(--carmine);
@@ -451,27 +451,17 @@ td .order-actions { margin: 0; min-width: 200px; }
   .stat-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid, .form-grid.form-grid-inline, .form-grid.recipe-row { grid-template-columns: 1fr; }
   .filter-row { flex-direction: column; align-items: stretch; }
   .desktop-label { display: none; }
 }
 .notice-count { font-size: .72rem; font-variant-numeric: tabular-nums; color: var(--carmine); }
 .toolbar [aria-pressed="true"] { color: var(--green); border-color: var(--green); }
 
-/* Microinteracciones, transiciones suaves, stepper en vivo y toast SSE */
+/* Transiciones cortas y stepper en vivo */
 @keyframes stageIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
-}
-@keyframes livePulse {
-  0% { box-shadow: 0 0 0 0 rgba(29, 116, 64, 0.42); }
-  70% { box-shadow: 0 0 0 6px rgba(29, 116, 64, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(29, 116, 64, 0); }
-}
-@keyframes stepPulse {
-  0% { box-shadow: 0 0 0 0 rgba(158, 27, 44, 0.35); }
-  70% { box-shadow: 0 0 0 8px rgba(158, 27, 44, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(158, 27, 44, 0); }
 }
 /* Sin animación de entrada al cambiar de sección: se percibía como parpadeo y salto (regla «sin animaciones decorativas»). */
 .button:active:not(:disabled),
@@ -504,9 +494,9 @@ td .order-actions { margin: 0; min-width: 200px; }
 }
 .tracking-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--carmine), var(--gold));
+  background: var(--carmine);
   border-radius: 999px;
-  transition: width .45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width .35s ease;
 }
 .tracking-step {
   position: relative;
@@ -536,8 +526,6 @@ td .order-actions { margin: 0; min-width: 200px; }
   border-color: var(--carmine);
   background: var(--carmine);
   color: #fff;
-  transform: scale(1.08);
-  animation: stepPulse 2s ease-out infinite;
 }
 .tracking-step-label {
   font-size: .72rem;

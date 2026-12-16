@@ -97,6 +97,14 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 ## Coordinación entre agentes
 
+### 2026-12-15 · Claude Code: revisión del pulido de pantallas de otro agente, puertos de desarrollo y categorías
+
+- **Puertos de desarrollo** (`d6212ce`): Windows reserva rangos dinámicos (hoy 56295–56394) y `infra:up` no podía publicar Redis en 56379. Ahora PostgreSQL 35432 y Redis 36379, por debajo de 49152. Un `.env` antiguo se migra con `npm run env:setup -- --update-dev-ports` (respalda y no muestra valores).
+- **Carta** (`856e04d`): la tabla «Categorías» va primero, con cuántas hay y cuántas se ven, su botón «Agregar categoría» y paginación (12); bajo «Platos y bebidas» se ve el total y los disponibles.
+- **Pulido de pantallas sin firmar en el árbol** (revisado y aprobado): fuera animaciones decorativas (`livePulse`, `stepPulse`, degradado del seguimiento, salto de `.kpi-chip`); columnas secundarias `hide-narrow`/`show-narrow` en inventario, mesas, compras, documentos, libro, portada y auditoría; cifras alineadas (`numeric`); `toast` en insumos, movimientos, receta, corrección de pedido y respuesta del libro; estilos que faltaban (`edit-line`, `split-items`, `icon-button`, `recipe-row`); `Run` único de `lib/client`; impresoras en panel lateral; casillas de `OperationForm` al lado de su texto.
+- **Buscadores:** `.search-field` (la caja con borde) mide `--control-height`; el `input` de dentro, sin borde, mide 2 px menos. `controles.spec` y `caja.spec` miden ahora la caja visible, no el campo interno.
+- **Verificación:** `typecheck` OK; 397 unitarias; 115 de integración; E2E 34/34; `secrets:scan` (árbol e historial) sin hallazgos; pila Docker reconstruida y sana.
+
 ### 2026-12-09 (2) · Claude Code: variables alineadas y restos sin uso retirados
 
 - **Redis:** un solo Redis ya no tiene dos URL ni dos puertos. `REDIS_CACHE_URL`/`REDIS_QUEUE_URL`/`REDIS_CACHE_PORT`/`REDIS_QUEUE_PORT` pasan a `REDIS_URL` y `REDIS_PORT` (56379). `readiness()` y Diagnóstico informan un solo estado de Redis. El `.env` local ya se actualizó con `env:setup -- --prune`; en el servidor, lo mismo antes de `stack:up`.

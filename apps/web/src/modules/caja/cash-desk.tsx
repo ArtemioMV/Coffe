@@ -171,6 +171,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         <p className="info-banner">{summary.awaiting === 1 ? "Hay 1 comanda" : `Hay ${summary.awaiting} comandas`} por confirmar del mozo; no suman a la cuenta hasta que la confirme.</p>
       )}
 
+      <div className="table-scroll">
       <table className="cash-lines">
         <caption className="sr-only">Consumo de la mesa</caption>
         <thead><tr><th scope="col">Plato</th><th scope="col">Cant.</th><th scope="col">Importe</th></tr></thead>
@@ -185,6 +186,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
           {!lines.length && <tr><td colSpan={3}>Aún no hay consumo confirmado.</td></tr>}
         </tbody>
       </table>
+      </div>
 
       {detail && (
         <dl className="cash-totals">

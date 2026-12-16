@@ -141,7 +141,7 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
         <p>Deja de verse en la carta y no se puede pedir. No se borra: puedes volver a publicarlo desde su menú.</p>
       </ConfirmDialog>
 
-      <section className="surface table-scroll" aria-labelledby="carta-tabla" aria-busy={!loaded}>
+      <section className="surface" aria-labelledby="carta-tabla" aria-busy={!loaded}>
         <div className="table-head">
           <div>
             <h2 id="carta-tabla">Platos y bebidas de la carta</h2>
@@ -160,6 +160,7 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
             </PanelButton>
           </div>
         </div>
+        <div className="table-scroll">
         <table>
           <caption className="sr-only">Platos y bebidas de la carta</caption>
           <thead>
@@ -196,6 +197,7 @@ export function CatalogView({ run, refresh, busy }: { run: Run; refresh: number;
             {!paged.total && <tr><td colSpan={4}>{!loaded ? "Cargando la carta…" : term || categoryFilter ? "Ningún plato coincide con el filtro." : "La carta todavía no tiene platos."}</td></tr>}
           </tbody>
         </table>
+        </div>
         <Pagination {...paged} onPage={paged.setPage} label="platos" />
       </section>
     </>

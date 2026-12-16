@@ -2,12 +2,10 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { api, mutation, User, Product, dateTime } from "@/lib/client";
+import { api, mutation, User, Product, dateTime, type Run } from "@/lib/client";
 import { PanelButton } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 import type { Ingredient } from "./types";
-
-type Run = (task: () => Promise<unknown>) => Promise<void>;
 
 export function InventoryView({
   run,
@@ -36,11 +34,12 @@ export function InventoryView({
   const [recipe, setRecipe] = useState<{ ingredientId: string; quantity: string }[]>([]);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     api<typeof data>("inventory")
-      .then(setData)
-      .catch(e => setError(e.message));
+      .then(r => { setData(r); setLoaded(true); })
+      .catch(e => { setError(e.message); setLoaded(true); });
     if (user.role === "ADMIN")
       api<{ products: Product[] }>("catalog")
         .then(r => setProducts(r.products))
@@ -63,7 +62,7 @@ export function InventoryView({
                 onSubmit={e => {
                   e.preventDefault();
                   const values = Object.fromEntries(new FormData(e.currentTarget));
-                  void run(async () => { await mutation("inventory", values); close(); });
+                  void run(async () => { await mutation("inventory", values); close(); }, `Insumo «${String(values.name || "").trim()}» registrado.`);
                 }}
               >
                 <label>Nombre<input name="name" required minLength={2} maxLength={100} /></label>
@@ -85,7 +84,7 @@ export function InventoryView({
                 onSubmit={e => {
                   e.preventDefault();
                   const values = Object.fromEntries(new FormData(e.currentTarget));
-                  void run(async () => { await mutation(`inventory/${values.ingredientId}/movements`, values); close(); });
+                  void run(async () => { await mutation(`inventory/${values.ingredientId}/movements`, values); close(); }, "Movimiento de inventario registrado.");
                 }}
               >
                 <label>
@@ -149,7 +148,7 @@ export function InventoryView({
                 ))}
                 <div className="order-actions">
                   <Button type="button" variant="outline" disabled={!selected} onClick={() => setRecipe([...recipe, { ingredientId: "", quantity: "1" }])}>Añadir insumo a la receta</Button>
-                  <Button type="button" className="button-primary" disabled={!selected || busy} onClick={() => void run(async () => { await mutation(`products/${selected}/recipe`, recipe, "PUT"); close(); })}>Guardar receta</Button>
+                  <Button type="button" className="button-primary" disabled={!selected || busy} onClick={() => void run(async () => { await mutation(`products/${selected}/recipe`, recipe, "PUT"); close(); }, "Receta guardada.")}>Guardar receta</Button>
                 </div>
               </>
             )}
@@ -157,7 +156,7 @@ export function InventoryView({
         </div>
       )}
 
-      <section className="surface table-scroll" aria-labelledby="inventario-existencias">
+      <section className="surface" aria-labelledby="inventario-existencias">
         <div className="table-head">
           <h2 id="inventario-existencias">Existencias por unidad</h2>
           <label className="search-field table-search">
@@ -166,14 +165,15 @@ export function InventoryView({
             <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar insumo" />
           </label>
         </div>
+        <div className="table-scroll">
         <table>
-          <thead><tr><th>Insumo</th><th>Stock</th><th>Mínimo</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Insumo</th><th className="numeric">Stock</th><th className="numeric hide-narrow">Mínimo</th><th>Estado</th></tr></thead>
           <tbody>
             {stock.pageItems.map(i => (
               <tr key={i.id}>
-                <td><strong>{i.name}</strong></td>
-                <td>{i.stock} {i.unit}</td>
-                <td>{i.minimum} {i.unit}</td>
+                <td><strong>{i.name}</strong><small className="show-narrow">Mínimo: {i.minimum} {i.unit}</small></td>
+                <td className="numeric">{i.stock} {i.unit}</td>
+                <td className="numeric hide-narrow">{i.minimum} {i.unit}</td>
                 <td>
                   {Number(i.stock) <= Number(i.minimum)
                     ? <span className="badge status-awaiting_waiter">Stock bajo</span>
@@ -181,28 +181,31 @@ export function InventoryView({
                 </td>
               </tr>
             ))}
-            {!stock.total && <tr><td colSpan={4}>{term ? `Ningún insumo coincide con «${query}».` : "No hay insumos registrados."}</td></tr>}
+            {!stock.total && <tr><td colSpan={4}>{!loaded ? "Cargando inventario…" : term ? `Ningún insumo coincide con «${query}».` : "No hay insumos registrados."}</td></tr>}
           </tbody>
         </table>
+        </div>
         <Pagination {...stock} onPage={stock.setPage} label="insumos" />
       </section>
 
-      <section className="surface table-scroll" aria-labelledby="inventario-movimientos">
+      <section className="surface" aria-labelledby="inventario-movimientos">
         <div className="table-head"><h2 id="inventario-movimientos">Últimos movimientos</h2></div>
+        <div className="table-scroll">
         <table>
-          <thead><tr><th>Fecha</th><th>Insumo</th><th>Cantidad</th><th>Tipo y motivo</th></tr></thead>
+          <thead><tr><th className="hide-narrow">Fecha</th><th>Insumo</th><th className="numeric">Cantidad</th><th className="hide-narrow">Tipo y motivo</th></tr></thead>
           <tbody>
             {movements.pageItems.map(m => (
               <tr key={m.id}>
-                <td>{dateTime(m.createdAt)}</td>
-                <td><strong>{m.ingredient.name}</strong></td>
-                <td>{m.quantity} {m.ingredient.unit}</td>
-                <td><span className="badge">{kindLabel[m.kind] ?? m.kind}</span><small>{m.reason}</small></td>
+                <td className="hide-narrow">{dateTime(m.createdAt)}</td>
+                <td><strong>{m.ingredient.name}</strong><small className="show-narrow">{kindLabel[m.kind] ?? m.kind} · {dateTime(m.createdAt)}</small></td>
+                <td className="numeric">{m.quantity} {m.ingredient.unit}</td>
+                <td className="hide-narrow"><span className="badge">{kindLabel[m.kind] ?? m.kind}</span><small>{m.reason}</small></td>
               </tr>
             ))}
-            {!movements.total && <tr><td colSpan={4}>Todavía no hay movimientos.</td></tr>}
+            {!movements.total && <tr><td colSpan={4}>{!loaded ? "Cargando movimientos…" : "Todavía no hay movimientos."}</td></tr>}
           </tbody>
         </table>
+        </div>
         <Pagination {...movements} onPage={movements.setPage} label="movimientos" />
       </section>
     </>

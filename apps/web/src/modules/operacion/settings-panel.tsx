@@ -32,7 +32,7 @@ export function SettingsPanel({ config, execute, data, refresh = 0 }: { config: 
         {close => <OperationForm onDone={close} title="Personal" submitLabel="Crear cuenta" path="staff" execute={execute} fields={[{ name: "name", label: "Nombre", required: true }, { name: "email", label: "Correo", type: "email", required: true }, { name: "password", label: "Contraseña inicial", type: "password", required: true }, { name: "role", label: "Rol", required: true, options: staffRoles.map(v => ({ value: v, label: roleNames[v] })) }]} />}
       </PanelButton>
     } />
-    <section className="surface"><h3>PIN del personal</h3><EntityList items={data.users.filter(u => u.active && u.role !== "CUSTOMER")} getKey={u => u.id} getName={u => u.name} action="Cambiar PIN" entity="del personal" plural="personas" getLabel={u => <>{u.name} · {(roleNames as Record<string, string>)[u.role] ?? u.role}</>} render={(u, close) => <><OperationForm onDone={close} title="PIN" path={`staff/${u.id}/pin`} execute={execute} fields={[{ name: "pin", label: "PIN de 4 a 6 dígitos", type: "password", required: true }]} /></>} /></section>
+    <Block title="PIN del personal"><EntityList items={data.users.filter(u => u.active && u.role !== "CUSTOMER")} getKey={u => u.id} getName={u => u.name} action="Cambiar PIN" entity="del personal" plural="personas" getLabel={u => <>{u.name} · {(roleNames as Record<string, string>)[u.role] ?? u.role}</>} render={(u, close) => <><OperationForm onDone={close} title="PIN" path={`staff/${u.id}/pin`} execute={execute} fields={[{ name: "pin", label: "PIN de 4 a 6 dígitos", type: "password", required: true }]} /></>} /></Block>
     <DiagnosticsPanel execute={execute} refresh={refresh} />
   </>;
 }

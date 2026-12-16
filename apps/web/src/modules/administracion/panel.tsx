@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2, Menu, X } from "lucide-react";
+import { Bell, BellOff, Inbox, LogOut, LayoutDashboard, UtensilsCrossed, Armchair, CookingPot, Package, MessageSquare, Users, RefreshCw, Wallet, AlertTriangle, Share2, UserRound, Maximize2, Minimize2, Menu, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, mutation, sessionExpired, SESSION_EVENT, User, Order, Table, Notice } from "@/lib/client";
 import { playChime, playNoticeOnce, saveSoundPreference, soundPreference, unlockSound } from "@/lib/notice-sound";
@@ -41,7 +41,7 @@ const icons = {
   social: Share2,
   users: Users,
   reports: LayoutDashboard,
-  operations: Package,
+  operations: SlidersHorizontal,
   profile: UserRound
 };
 

@@ -54,6 +54,7 @@ export function AdvancedReports({ refresh = 0 }: { refresh?: number }) {
       </div>
 
       {error && <p role="alert" className="error-banner">{error}</p>}
+      {!result && !error && <p className="small-note" role="status">Cargando reportes…</p>}
 
       {result && (
         <>
@@ -73,16 +74,16 @@ export function AdvancedReports({ refresh = 0 }: { refresh?: number }) {
             {rows.length ? (
               <div className="report-scroll">
                 <table>
-                  <thead><tr><th>Nombre</th><th>Cantidad</th><th>Venta antes de descuentos</th><th>Costo</th><th>Margen</th><th>Costo %</th></tr></thead>
+                  <thead><tr><th>Nombre</th><th className="numeric">Cantidad</th><th className="numeric">Venta antes de descuentos</th><th className="numeric">Costo</th><th className="numeric">Margen</th><th className="numeric">Costo %</th></tr></thead>
                   <tbody>
                     {rows.map(r => (
                       <tr key={r.name}>
                         <td>{dimension === "medio de pago" ? methodLabel(r.name) : r.name}</td>
-                        <td>{r.count}</td>
-                        <td>{money(r.revenue)}</td>
-                        <td>{money(r.cost)}</td>
-                        <td>{money(r.margin)}</td>
-                        <td>{r.foodCostPercent === null ? "—" : `${r.foodCostPercent} %`}</td>
+                        <td className="numeric">{r.count}</td>
+                        <td className="numeric">{money(r.revenue)}</td>
+                        <td className="numeric">{money(r.cost)}</td>
+                        <td className="numeric">{money(r.margin)}</td>
+                        <td className="numeric">{r.foodCostPercent === null ? "—" : `${r.foodCostPercent} %`}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -96,12 +97,12 @@ export function AdvancedReports({ refresh = 0 }: { refresh?: number }) {
             {result.replenishment.length ? (
               <div className="report-scroll">
                 <table>
-                  <thead><tr><th>Insumo</th><th>Stock</th><th>Consumo</th><th>Merma registrada</th><th>Diferencia física</th><th>Sugerido</th></tr></thead>
+                  <thead><tr><th>Insumo</th><th className="numeric">Stock</th><th className="numeric">Consumo</th><th className="numeric">Merma registrada</th><th className="numeric">Diferencia física</th><th className="numeric">Sugerido</th></tr></thead>
                   <tbody>
                     {result.replenishment.map(i => (
                       <tr key={i.id}>
-                        <td>{i.name} ({i.unit})</td><td>{i.stock}</td><td>{i.consumed}</td><td>{i.waste}</td>
-                        <td>{i.counted ? i.variance : "Sin conteo"}</td><td>{i.suggested}</td>
+                        <td>{i.name} ({i.unit})</td><td className="numeric">{i.stock}</td><td className="numeric">{i.consumed}</td><td className="numeric">{i.waste}</td>
+                        <td className="numeric">{i.counted ? i.variance : "Sin conteo"}</td><td className="numeric">{i.suggested}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -115,13 +116,13 @@ export function AdvancedReports({ refresh = 0 }: { refresh?: number }) {
             {result.shifts.length ? (
               <div className="report-scroll">
                 <table>
-                  <thead><tr><th>Apertura</th><th>Estado</th><th>Fondo inicial</th><th>Diferencias del arqueo</th></tr></thead>
+                  <thead><tr><th>Apertura</th><th>Estado</th><th className="numeric">Fondo inicial</th><th>Diferencias del arqueo</th></tr></thead>
                   <tbody>
                     {result.shifts.map(s => (
                       <tr key={s.id}>
                         <td>{limaDate(s.openedAt)}</td>
                         <td>{s.closedAt ? `Cerrado ${limaDate(s.closedAt)}` : "Abierto"}</td>
-                        <td>{money(s.opening)}</td>
+                        <td className="numeric">{money(s.opening)}</td>
                         <td>
                           {s.difference
                             ? Object.entries(s.difference).filter(([, v]) => Number(v) !== 0).map(([m, v]) => `${methodLabel(m)}: ${money(v)}`).join(" · ") || "Sin diferencias"
@@ -138,7 +139,7 @@ export function AdvancedReports({ refresh = 0 }: { refresh?: number }) {
           <div className="report-block">
             <h3>Alertas operativas</h3>
             {result.alerts.length
-              ? <ul className="report-alerts">{result.alerts.map(a => <li key={a.id}>{a.kind}</li>)}</ul>
+              ? <ul className="report-alerts">{result.alerts.map(a => <li key={a.id}>{({ ORDER_TOTAL_MISMATCH: "Diferencia en total de pedido", OUTBOX_STALLED: "Envío pendiente en cola", NEGATIVE_STOCK: "Stock negativo detectado" } as Record<string, string>)[a.kind] ?? a.kind}</li>)}</ul>
               : <p className="report-empty">No hay alertas de conciliación pendientes.</p>}
           </div>
         </>

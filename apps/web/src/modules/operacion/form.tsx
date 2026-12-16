@@ -27,10 +27,14 @@ export function OperationForm({ title, path, fields, execute, method = "POST", e
     });
   }}>
     {!inPanel && <h3>{title}</h3>}
-    <div className="operation-fields">{fields.map(field => <label key={field.name}>{field.label}
-      {field.options ? <Select name={field.name} defaultValue={String(field.value ?? "")} required={field.required} placeholder="Selecciona" options={field.options} /> :
-        <input name={field.name} type={field.type ?? "text"} defaultValue={field.type === "checkbox" ? undefined : String(field.value ?? "")} defaultChecked={field.type === "checkbox" ? Boolean(field.value) : undefined} min={field.min} max={field.max} step={field.step} required={field.required} />}
-    </label>)}</div>
+    <div className="operation-fields">{fields.map(field => field.type === "checkbox" ? (
+      <label key={field.name}><input name={field.name} type="checkbox" defaultChecked={Boolean(field.value)} />{field.label}</label>
+    ) : (
+      <label key={field.name}>{field.label}
+        {field.options ? <Select name={field.name} defaultValue={String(field.value ?? "")} required={field.required} placeholder="Selecciona" options={field.options} /> :
+          <input name={field.name} type={field.type ?? "text"} defaultValue={String(field.value ?? "")} min={field.min} max={field.max} step={field.step} required={field.required} />}
+      </label>
+    ))}</div>
     <Button className="button-primary">{submitLabel ?? `Guardar ${title.toLocaleLowerCase("es")}`}</Button>
   </form>;
 }
