@@ -10,7 +10,7 @@ test("la carta agrega cada plato una vez y las cantidades se editan en el pedido
   await expect(add).toHaveCount(0);
   await expect(page.locator(".carta-list .stepper")).toHaveCount(0);
   await expect(order.locator(".stepper")).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Escanea el QR de tu mesa para pedir" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Escanear QR de la mesa" })).toHaveCount(1);
   await order.locator(".stepper button").last().click();
   await expect(order.locator(".stepper span")).toHaveText("2");
   await expect(order.locator(".order-total strong")).toHaveText(/30\.00/);

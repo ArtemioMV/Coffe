@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { money, cents } from "@restaurant/contracts";
@@ -13,7 +12,7 @@ type Props = {
   total: number;
   busy: boolean;
   canOrder: boolean;
-  hasTable: boolean;
+  identifyTable?: ReactNode;
   onChange: (productId: string, delta: number) => void;
   onNote: (productId: string, notes: string) => void;
   checkout: ReactNode;
@@ -26,7 +25,7 @@ export function OrderPanel({
   total,
   busy,
   canOrder,
-  hasTable,
+  identifyTable,
   onChange,
   onNote,
   checkout
@@ -85,11 +84,7 @@ export function OrderPanel({
               </Button>
             )
           )}
-          {!hasTable && (
-            <Link className="site-text-link order-qr-link" href="/#como-pedir">
-              Escanea el QR de tu mesa para pedir
-            </Link>
-          )}
+          {identifyTable}
         </>
       )}
     </aside>

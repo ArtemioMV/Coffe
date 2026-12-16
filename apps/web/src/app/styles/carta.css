@@ -95,7 +95,10 @@
 .carta-page .checkout-form textarea { min-height: 56px; }
 .order-bar { display: none; }
 .banner-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.order-qr-link { min-height: var(--carta-control); margin-top: .45rem; font-size: var(--carta-text); }
+.order-qr-link { margin-top: .45rem; }
+.qr-scanner { display: grid; gap: .75rem; }
+.qr-scanner p { margin: 0; }
+.qr-preview { width: 100%; max-height: 40dvh; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
 .table-banner strong { color: inherit; }
 
 @media (pointer: coarse) {

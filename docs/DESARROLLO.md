@@ -36,8 +36,8 @@ Web: http://localhost:3000. En otra terminal: `npm run worker` para correo/recor
 ## Probar el flujo del local
 
 1. Iniciar sesión como mozo, ir a Mesas y QR y abrir una atención.
-2. Desde Ver QR, abrir/imprimir la hoja. El QR lleva a `/carta?mesa=<codigo>`; para usar otro dispositivo configurar `APP_ORIGIN` con un origen alcanzable y reiniciar web/worker. HTTPS es necesario para ciertas capacidades del navegador fuera de localhost.
-3. Cliente escanea, agrega platos y envía al mozo. Obtiene seguimiento privado.
+2. En **Ver QR**, abre o imprime la hoja. El QR abre `/carta?mesa=<codigo>`. Si usas otro dispositivo, configura un origen alcanzable en `APP_ORIGIN` para desarrollo o `STACK_ORIGIN` detrás de Nginx.
+3. El cliente puede escanear primero o armar el pedido en la carta y pulsar **Escanear QR de la mesa**. Si usa el mismo navegador y origen, los platos se conservan al identificar la mesa. La cámara en vivo pide permiso y requiere HTTPS en el celular cuando este entra por la red del local. También puede cargar una foto del QR o abrirlo con la app Cámara. El pedido se registra al pulsar **Enviar al mozo** y entrega un enlace de seguimiento.
 4. Mozo confirma; cocina recibe comanda. Si rechaza, exige motivo y no descuenta insumos.
 5. Cocina inicia preparación y marca listo. Mozo confirma recogida y después entrega.
 6. Si la mesa pide más antes de pagar, se suma al mismo pedido como comanda 2, 3…; el mozo puede tomarlo desde «Tomar pedido» y va directo a cocina. Caja registra el pago verificado del pedido completo. Imprimir precuenta (todo el pedido), comanda (solo esa tanda) o ticket.

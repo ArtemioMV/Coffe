@@ -6,7 +6,7 @@ import { Search, X } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, ApiError, mutation, type Category } from "@/lib/client";
 import { toast } from "@/components/toast";
-import { useCart } from "./use-cart";
+import { BROWSE_CART_KEY, useCart } from "./use-cart";
 import { ALL, CategoryNav } from "./category-nav";
 import { ProductRow } from "./product-row";
 import { OrderPanel } from "./order-panel";
@@ -14,6 +14,7 @@ import { CheckoutForm } from "./checkout-form";
 import { OrderBar } from "./order-bar";
 import { GuestAccount } from "@/modules/cuentas/guest-account";
 import { SkeletonCards } from "@/components/skeleton";
+import { TableQrScanner } from "./table-qr-scanner";
 
 /** «mine»: el usuario conectado es el mozo de esta atención (o administración); su pedido va directo a cocina. */
 type TableInfo = { name: string; zone: string; open: boolean; ordering: boolean; mine?: boolean; otherWaiter?: boolean; id?: string };
@@ -37,9 +38,10 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
   const sessionKey = useRef("");
   const products = categories.flatMap(c => c.products);
   const staff = Boolean(table?.open && table.mine);
-  const canOrder = Boolean(table?.open && table.ordering && !table.otherWaiter && (staff || guestToken));
   const guestStorageKey = `table-account:${tableToken}`;
-  const cart = useCart(`restaurant-cart:${tableToken || "browse"}`, products);
+  const carryDraft = Boolean(tableToken && table && !table.otherWaiter);
+  const cart = useCart(tableToken ? `restaurant-cart:${tableToken}` : BROWSE_CART_KEY, products, carryDraft);
+  const canOrder = cart.ready && Boolean(table?.open && table.ordering && !table.otherWaiter && (staff || guestToken));
 
   useEffect(() => {
     if (initialCategories !== undefined) return;
@@ -158,6 +160,7 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
       <header className="page-heading carta-hero">
         <h1>Nuestra carta</h1>
         <p>Elige tus platos de cocina cajamarquina y bebidas preparadas al momento.</p>
+        {!tableToken && cart.count === 0 && <TableQrScanner />}
       </header>
 
       {table && (
@@ -174,6 +177,9 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
               ? "Elige tus platos; tu mozo confirmará el pedido."
               : "Pide al mozo que abra tu mesa para comenzar."}
           </span>
+          {!table.open && !table.otherWaiter && (
+            <Button type="button" variant="ghost" onClick={retry}>Actualizar mesa</Button>
+          )}
           {staff && table.id && (
             <Button asChild variant="ghost">
               <Link href={`/panel?vista=tables&mesa=${table.id}`}>Volver a mis mesas</Link>
@@ -194,6 +200,13 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
             Volver a cargar
           </Button>
         </div>
+      )}
+
+      {cart.remainingDraft && (
+        <p className="info-banner">
+          Quedaron platos en el borrador de la carta por tener otra preparación o superar la cantidad permitida por plato.
+          {" "}<Link className="text-link" href="/carta">Ver borrador de la carta</Link>
+        </p>
       )}
 
       <div className="carta-layout">
@@ -269,7 +282,7 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
           count={cart.count}
           total={cart.total}
           busy={busy}
-          hasTable={Boolean(table)}
+          identifyTable={!tableToken && cart.count > 0 ? <TableQrScanner /> : undefined}
           canOrder={canOrder}
           onChange={cart.change}
           onNote={cart.setNote}
