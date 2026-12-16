@@ -42,7 +42,7 @@ export function OperationsPanel({ user, reload }: { user: User; reload: number }
     });
     return saved;
   };
-  const tabs = user.role === "ADMIN" ? [["purchases", "Compras y producción"], ["catalog", "Catálogo avanzado"], ["layout", "Zonas, estaciones y plano"], ["printers", "Impresoras"], ["settings", "Configuración y personal"]] : [["purchases", "Compras y producción"]];
+  const tabs = user.role === "ADMIN" ? [["purchases", "Compras y producción"], ["catalog", "Catálogo avanzado"], ["layout", "Zonas, estaciones y plano"], ["printers", "Impresoras"], ["settings", "Configuración"]] : [["purchases", "Compras y producción"]];
   return <div className="operation-panel" aria-busy={busy || (!data && !loadError)}>
     <nav className="subtabs" aria-label="Gestión del restaurante">{tabs.map(([id, label]) => <button type="button" className="button button-outline" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
     {loadError && <p className="error-banner" role="alert">{loadError}</p>}

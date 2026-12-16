@@ -1,5 +1,4 @@
 "use client";
-import { EntityList } from "@/components/entity-list";
 import type { RestaurantSettings } from "@restaurant/contracts";
 import { RestaurantSettingsBlock } from "./restaurant-settings";
 import { OperationForm } from "./form";
@@ -8,9 +7,6 @@ import { DiagnosticsPanel } from "./diagnostics-panel";
 import { PanelButton } from "@/components/side-panel";
 import { Block } from "./block";
 import { documentTypeLabel, documentTypes } from "@/modules/caja/labels";
-import { roleNames } from "@/lib/roles";
-
-const staffRoles = ["SUPERVISOR", "WAITER", "KITCHEN", "CASHIER", "ADMIN"] as const;
 
 export function SettingsPanel({ config, execute, data, refresh = 0 }: { config: { version: number; data: RestaurantSettings }; execute: Execute; data: Meta; refresh?: number }) {
   return <><RestaurantSettingsBlock config={config} execute={execute} />
@@ -27,12 +23,7 @@ export function SettingsPanel({ config, execute, data, refresh = 0 }: { config: 
         </table></div>
       ) : <p className="report-empty">Todavía no hay series. Sin una serie de boleta o ticket, caja no puede emitir comprobantes.</p>}
     </Block>
-    <Block title="Personal" note="Para cambiar el rol o desactivar a alguien, usa la sección Usuarios." actions={
-      <PanelButton label="Dar de alta" title="Nueva cuenta del personal" modal>
-        {close => <OperationForm onDone={close} title="Personal" submitLabel="Crear cuenta" path="staff" execute={execute} fields={[{ name: "name", label: "Nombre", required: true }, { name: "email", label: "Correo", type: "email", required: true }, { name: "password", label: "Contraseña inicial", type: "password", required: true }, { name: "role", label: "Rol", required: true, options: staffRoles.map(v => ({ value: v, label: roleNames[v] })) }]} />}
-      </PanelButton>
-    } />
-    <Block title="PIN del personal"><EntityList items={data.users.filter(u => u.active && u.role !== "CUSTOMER")} getKey={u => u.id} getName={u => u.name} action="Cambiar PIN" entity="del personal" plural="personas" getLabel={u => <>{u.name} · {(roleNames as Record<string, string>)[u.role] ?? u.role}</>} render={(u, close) => <><OperationForm onDone={close} title="PIN" path={`staff/${u.id}/pin`} execute={execute} fields={[{ name: "pin", label: "PIN de 4 a 6 dígitos", type: "password", required: true }]} /></>} /></Block>
+    {/* El alta del personal y su PIN viven solo en Usuarios, junto al rol y la desactivación. */}
     <DiagnosticsPanel execute={execute} refresh={refresh} />
   </>;
 }

@@ -96,7 +96,7 @@ export function IssueDocument({ accountId, amountCents, documents, run, busy }: 
           </fieldset>
 
           {!options.length ? (
-            <p className="info-banner">No hay una serie de {documentTypeLabel(current).toLocaleLowerCase("es")}. Créala en Gestión del restaurante → Configuración y personal.</p>
+            <p className="info-banner">No hay una serie de {documentTypeLabel(current).toLocaleLowerCase("es")}. Créala en Gestión del restaurante → Configuración.</p>
           ) : (
             <>
               {options.length > 1 && <label>Serie<Select name="seriesId" options={options.map(s => ({ value: s.id, label: s.series }))} /></label>}

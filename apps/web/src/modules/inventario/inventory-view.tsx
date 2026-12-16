@@ -6,6 +6,7 @@ import { api, mutation, User, Product, dateTime, type Run } from "@/lib/client";
 import { PanelButton } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 import type { Ingredient } from "./types";
+import { PhysicalCount } from "./physical-count";
 
 export function InventoryView({
   run,
@@ -54,8 +55,13 @@ export function InventoryView({
   return (
     <>
       {error && <p role="alert" className="error-banner">{error}</p>}
-      {user.role === "ADMIN" && (
+      {(user.role === "ADMIN" || user.role === "SUPERVISOR") && (
         <div className="section-actions">
+          {/* Corregir el saldo a mano se hace solo con el conteo físico (ADMIN y supervisión). */}
+          <PanelButton label="Conteo físico" title="Conteo físico" description="Ajusta el saldo al conteo real del almacén; queda registrado con tu usuario." modal>
+            {close => <PhysicalCount ingredients={data.ingredients} run={run} busy={busy} close={close} />}
+          </PanelButton>
+          {user.role === "ADMIN" && <>
           <PanelButton label="Agregar insumo" title="Nuevo insumo" modal variant="default" className="button-primary">
             {close => (
               <form
@@ -78,7 +84,7 @@ export function InventoryView({
             )}
           </PanelButton>
 
-          <PanelButton label="Registrar entrada, merma o ajuste" title="Movimiento de inventario" description="Las entradas suman; mermas y salidas van en negativo." modal>
+          <PanelButton label="Registrar entrada o merma" title="Movimiento de inventario" description="Las entradas suman; las mermas van en negativo. Para corregir el saldo usa «Conteo físico»." modal>
             {close => (
               <form
                 onSubmit={e => {
@@ -100,10 +106,9 @@ export function InventoryView({
                     <select name="kind">
                       <option value="ENTRADA">Entrada</option>
                       <option value="MERMA">Merma</option>
-                      <option value="AJUSTE">Ajuste</option>
                     </select>
                   </label>
-                  <label>Cantidad (negativa para salida)<input name="quantity" type="number" step="0.001" required /></label>
+                  <label>Cantidad (negativa para merma)<input name="quantity" type="number" step="0.001" required /></label>
                 </div>
                 <label>Motivo<input name="reason" required minLength={5} maxLength={300} /></label>
                 <div className="order-actions">
@@ -153,6 +158,7 @@ export function InventoryView({
               </>
             )}
           </PanelButton>
+          </>}
         </div>
       )}
 

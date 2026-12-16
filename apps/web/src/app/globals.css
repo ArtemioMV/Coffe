@@ -239,9 +239,6 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .catalog-category-details { margin-top: 1.25rem; }
 .user-role-label { margin: 0; }
 .toolbar, .order-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
-.filter-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: .9rem; }
-.filter-row label { margin: 0; min-width: 200px; }
-.filter-row p { margin: 0; color: var(--muted); font-size: .8rem; }
 .orders-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .85rem; align-items: start; }
 .order-card { padding: 1rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
 .order-ready { border: 2px solid var(--green); }
@@ -419,7 +416,6 @@ td .order-actions { margin: 0; min-width: 200px; }
 }
 @media (max-width: 480px) {
   .form-grid, .form-grid.form-grid-inline, .form-grid.recipe-row { grid-template-columns: 1fr; }
-  .filter-row { flex-direction: column; align-items: stretch; }
   .desktop-label { display: none; }
 }
 .notice-count { font-size: .72rem; font-variant-numeric: tabular-nums; color: var(--carmine); }

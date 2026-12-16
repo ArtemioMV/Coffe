@@ -94,7 +94,8 @@ test("mesas: crear avisa, lista con «⋮», editar datos y renovar QR con confi
   await page.getByRole("menuitem", { name: "Editar datos de la mesa" }).click();
   const edit = page.getByRole("dialog", { name: `Editar la mesa ${name}` });
   await edit.getByLabel("Asientos").fill("6");
-  await edit.getByLabel("Zona").fill("Terraza");
+  // La zona se elige entre las registradas en Gestión (la semilla crea Jardín y Terraza); ya no se escribe.
+  await edit.getByLabel("Zona").selectOption("Terraza");
   await edit.getByRole("button", { name: "Guardar mesa" }).click();
   await expect(page.locator(".toast").filter({ hasText: `Mesa ${name} actualizada.` })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Terraza");
@@ -116,6 +117,38 @@ test("mesas: crear avisa, lista con «⋮», editar datos y renovar QR con confi
   await expect(detail.getByRole("button", { name: "Abrir atención" })).toBeVisible();
   await expect(detail.getByText("6 asientos")).toBeVisible();
   await shot(page, "mesas-salon");
+});
+
+// Pedido del usuario (2026-12-16): cada dato se edita en un solo lugar. El personal (alta, rol, PIN, desactivar)
+// vive en Usuarios; Gestión → Configuración ya no tiene «Personal» ni «PIN del personal».
+test("usuarios: alta del personal y cambio de PIN desde la misma sección", async ({ page }) => {
+  const name = `Personal ${Date.now().toString(36)}`;
+  await login(page);
+  await page.getByRole("button", { name: "Usuarios", exact: true }).click();
+
+  await page.getByRole("button", { name: "Dar de alta personal", exact: true }).click();
+  const create = page.getByRole("dialog", { name: "Nueva cuenta del personal" });
+  await create.getByLabel("Nombre").fill(name);
+  await create.getByLabel("Correo").fill(`${name.replace(" ", "-").toLowerCase()}@restaurante.test`);
+  await create.getByLabel("Contraseña inicial").fill(`Prueba-${Date.now()}`);
+  await create.getByLabel("Rol").selectOption("WAITER");
+  await create.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page.locator(".toast").filter({ hasText: `Cuenta de ${name} creada.` })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Buscar por nombre o correo" }).fill(name);
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("Mozo");
+  await row.getByRole("button", { name: `Acciones de ${name}` }).click();
+  await page.getByRole("menuitem", { name: "Cambiar PIN" }).click();
+  const pin = page.getByRole("dialog", { name: `PIN de ${name}` });
+  await pin.getByLabel("PIN de 4 a 6 dígitos").fill("482915");
+  await pin.getByRole("button", { name: "Guardar PIN" }).click();
+  await expect(page.locator(".toast").filter({ hasText: `PIN de ${name} actualizado.` })).toBeVisible();
+
+  await page.getByRole("button", { name: "Gestión del restaurante", exact: true }).click();
+  await page.getByRole("button", { name: "Configuración", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Series de comprobantes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "PIN del personal" })).toHaveCount(0);
 });
 
 test("selector con el diseño del panel", async ({ page }) => {

@@ -57,6 +57,16 @@
 
 /* Cifras en tablas: alineadas a la derecha y con números de ancho fijo. */
 td.numeric, th.numeric { text-align: right; font-variant-numeric: tabular-nums; }
-/* Barra de filtros sobre una tabla (buscador + selector). */
-.table-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.table-filters select { width: auto; min-width: 12rem; }
+/*
+ * Herramientas de una sección (selector, buscador, botón «Agregar…», cambio de vista): una sola fila a la derecha
+ * del título, todas a la misma altura. Antes cada pantalla las ponía a su manera y quedaban unas debajo de otras.
+ * En pantallas angostas pasan bajo el título y ocupan el ancho.
+ */
+.table-filters { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+.table-filters > * { flex: none; margin: 0; }
+.table-filters select { width: auto; min-width: 11rem; }
+.table-filters .table-search { flex: 0 1 17rem; min-width: 13rem; }
+@media (max-width: 720px) {
+  .table-filters { flex-wrap: wrap; justify-content: flex-start; width: 100%; margin-left: 0; }
+  .table-filters select, .table-filters .table-search { flex: 1 1 100%; width: 100%; min-width: 0; }
+}

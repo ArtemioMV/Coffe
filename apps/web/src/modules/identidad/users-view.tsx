@@ -6,11 +6,16 @@ import { api, mutation, type Run, type User } from "@/lib/client";
 import { Pagination, usePaged } from "@/components/pagination";
 import { ActionMenu } from "@/components/action-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { SidePanel } from "@/components/side-panel";
+import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Select } from "@/components/select";
 import { roleNames } from "@/lib/roles";
 
 type Person = User & { active: boolean };
+
+/** Funciones que se pueden dar al personal desde aquí (los clientes se registran solos). */
+const staffRoles = ["SUPERVISOR", "WAITER", "KITCHEN", "CASHIER", "ADMIN"] as const;
+/** Administración ingresa solo con contraseña: el servidor no acepta PIN para esa cuenta. */
+const usesPin = (u: Person) => u.active && u.role !== "ADMIN" && u.role !== "CUSTOMER";
 
 export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: number; busy: boolean; user: User }) {
   const [users, setUsers] = useState<Person[]>([]);
@@ -20,6 +25,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
   // Cambiar el rol o desactivar a alguien se confirma: antes el rol cambiaba con solo mover el selector.
   const [roleFor, setRoleFor] = useState<Person | null>(null);
   const [disabling, setDisabling] = useState<Person | null>(null);
+  const [pinFor, setPinFor] = useState<Person | null>(null);
 
   useEffect(() => {
     api<{ users: Person[] }>("users").then(r => { setUsers(r.users); setLoaded(true); setError(""); }).catch(e => setError(e.message));
@@ -34,13 +40,17 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
       {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="table-head">
         <h2 id="usuarios-titulo">Usuarios</h2>
-        <label className="search-field table-search">
-          <Search aria-hidden />
-          <span className="sr-only">Buscar por nombre o correo</span>
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar nombre o correo" />
-        </label>
+        <div className="table-filters">
+          <label className="search-field table-search">
+            <Search aria-hidden />
+            <span className="sr-only">Buscar por nombre o correo</span>
+            <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar nombre o correo" />
+          </label>
+          <PanelButton label="Dar de alta personal" title="Nueva cuenta del personal" description="Entrega la contraseña inicial a la persona; podrá cambiarla en Mi perfil." modal variant="default" className="button-primary">
+            {close => <NewStaffForm busy={busy} onCancel={close} onSubmit={values => void run(async () => { await mutation("operations/staff", values); close(); }, `Cuenta de ${values.name} creada.`)} />}
+          </PanelButton>
+        </div>
       </div>
-      <p className="small-note">Para dar de alta a alguien del personal usa Gestión del restaurante → Configuración y personal. Aquí cambias su función o lo desactivas.</p>
       <div className="table-scroll"><table>
         <caption className="sr-only">Usuarios del sistema</caption>
         <thead><tr><th>Persona</th><th className="hide-narrow">Rol</th><th className="hide-narrow">Estado</th><th><span className="sr-only">Acciones</span></th></tr></thead>
@@ -55,6 +65,7 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
                   {u.id === user.id ? <span className="small-note">Tu cuenta</span> : (
                     <ActionMenu label={`Acciones de ${u.name}`} actions={[
                       { label: "Cambiar rol", onSelect: () => setRoleFor(u) },
+                      ...(usesPin(u) ? [{ label: "Cambiar PIN", onSelect: () => setPinFor(u) }] : []),
                       u.active
                         ? { label: "Desactivar cuenta", danger: true, onSelect: () => setDisabling(u) }
                         : { label: "Activar cuenta", onSelect: () => void run(() => mutation(`users/${u.id}`, { active: true }, "PATCH"), `${u.name} puede ingresar otra vez.`) }
@@ -87,10 +98,49 @@ export function UsersView({ run, refresh, busy, user }: { run: Run; refresh: num
         )}
       </SidePanel>
 
+      <SidePanel open={Boolean(pinFor)} onClose={() => setPinFor(null)} title={`PIN de ${pinFor?.name ?? ""}`} description="Con el PIN ingresa rápido desde un equipo del local. Al cambiarlo se cierran sus sesiones abiertas." modal>
+        {pinFor && (
+          <form onSubmit={e => {
+            e.preventDefault();
+            const pin = String(new FormData(e.currentTarget).get("pin"));
+            const target = pinFor;
+            void run(async () => { await mutation(`operations/staff/${target.id}/pin`, { pin }); setPinFor(null); }, `PIN de ${target.name} actualizado.`);
+          }}>
+            <label>PIN de 4 a 6 dígitos<input name="pin" type="password" inputMode="numeric" autoComplete="new-password" pattern="\d{4,6}" minLength={4} maxLength={6} required /></label>
+            <div className="order-actions">
+              <Button disabled={busy}>Guardar PIN</Button>
+              <Button type="button" variant="ghost" onClick={() => setPinFor(null)}>Cancelar</Button>
+            </div>
+          </form>
+        )}
+      </SidePanel>
+
       <ConfirmDialog open={Boolean(disabling)} onClose={() => setDisabling(null)} title={`¿Desactivar la cuenta de ${disabling?.name ?? ""}?`} confirmLabel="Desactivar cuenta" danger busy={busy}
         onConfirm={() => { const target = disabling; if (target) void run(() => mutation(`users/${target.id}`, { active: false }, "PATCH"), `Cuenta de ${target.name} desactivada.`); }}>
         <p>No podrá ingresar al panel ni con contraseña ni con PIN. Su historial se conserva y puedes activarla de nuevo.</p>
       </ConfirmDialog>
     </section>
+  );
+}
+
+type NewStaff = { name: string; email: string; password: string; role: string };
+
+function NewStaffForm({ busy, onSubmit, onCancel }: { busy: boolean; onSubmit: (values: NewStaff) => void; onCancel: () => void }) {
+  return (
+    <form onSubmit={e => {
+      e.preventDefault();
+      const form = new FormData(e.currentTarget);
+      onSubmit({ name: String(form.get("name")).trim(), email: String(form.get("email")).trim(), password: String(form.get("password")), role: String(form.get("role")) });
+    }}>
+      <label>Nombre<input name="name" required minLength={2} maxLength={120} autoComplete="off" /></label>
+      <label>Correo<input name="email" type="email" required autoComplete="off" /></label>
+      <label>Contraseña inicial<input name="password" type="password" required minLength={10} maxLength={100} autoComplete="new-password" /></label>
+      <p className="small-note">Al menos 10 caracteres.</p>
+      <label>Rol<Select name="role" defaultValue="WAITER" options={staffRoles.map(value => ({ value, label: roleNames[value] }))} /></label>
+      <div className="order-actions">
+        <Button disabled={busy}>Crear cuenta</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancelar</Button>
+      </div>
+    </form>
   );
 }

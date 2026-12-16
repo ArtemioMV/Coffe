@@ -50,14 +50,26 @@ export function TablesView({ tables, orders, user, run, busy, initialTableId = n
 
   return (
     <>
-      {user.role === "ADMIN" && <NewTableForm tables={tables} run={run} busy={busy} />}
-      {!selected ? <p className="empty-state">Todavía no hay mesas registradas.{user.role === "ADMIN" ? " Agrega la primera con «Agregar una mesa»." : ""}</p> : (
+      {!selected ? (
         <>
-          <div className="mesas-overview">
+          {user.role === "ADMIN" && <div className="section-actions"><NewTableForm run={run} busy={busy} /></div>}
+          <p className="empty-state">Todavía no hay mesas registradas.{user.role === "ADMIN" ? " Agrega la primera con «Agregar una mesa»." : ""}</p>
+        </>
+      ) : (
+        <>
+          {/* Una sola barra: título a la izquierda; zona, vista y «Agregar una mesa» juntos a la derecha. */}
+          <div className="table-head">
             <h2>Estado de mesas</h2>
-            <div className="mesas-view-switch" role="group" aria-label="Forma de ver las mesas">
-              <button type="button" className={`mesa-filter-btn ${view === "salon" ? "active" : ""}`} aria-pressed={view === "salon"} onClick={() => setView("salon")}>Salón</button>
-              <button type="button" className={`mesa-filter-btn ${view === "lista" ? "active" : ""}`} aria-pressed={view === "lista"} onClick={() => setView("lista")}>Lista</button>
+            <div className="table-filters">
+              {allZones.length > 1 && (
+                <Select aria-label="Filtrar por zona" value={zoneFilter} onChange={e => setZoneFilter(e.target.value)}
+                  options={[{ value: "all", label: "Todas las zonas" }, ...allZones.map(z => ({ value: z, label: z }))]} />
+              )}
+              <div className="mesas-view-switch" role="group" aria-label="Forma de ver las mesas">
+                <button type="button" className={`mesa-filter-btn ${view === "salon" ? "active" : ""}`} aria-pressed={view === "salon"} onClick={() => setView("salon")}>Salón</button>
+                <button type="button" className={`mesa-filter-btn ${view === "lista" ? "active" : ""}`} aria-pressed={view === "lista"} onClick={() => setView("lista")}>Lista</button>
+              </div>
+              {user.role === "ADMIN" && <NewTableForm run={run} busy={busy} />}
             </div>
           </div>
 
@@ -67,10 +79,6 @@ export function TablesView({ tables, orders, user, run, busy, initialTableId = n
                 {state !== "all" && <span className={`dot dot-${state}`} aria-hidden />} {label}
               </button>
             ))}
-            {allZones.length > 1 && (
-              <Select aria-label="Filtrar por zona" className="mesa-zone-select" value={zoneFilter} onChange={e => setZoneFilter(e.target.value)}
-                options={[{ value: "all", label: "Todas las zonas" }, ...allZones.map(z => ({ value: z, label: z }))]} />
-            )}
           </div>
 
           {view === "lista"
@@ -232,15 +240,13 @@ function TableOrders({ orders, onCollect }: { orders: Order[]; onCollect?: (acco
 }
 
 /** Alta de mesa en ventana flotante. */
-function NewTableForm({ tables, run, busy }: { tables: Table[]; run: Run; busy: boolean }) {
+function NewTableForm({ run, busy }: { run: Run; busy: boolean }) {
   return (
-    <div className="section-actions">
-      <PanelButton label="Agregar una mesa" title="Nueva mesa" description="Se genera su código QR al guardarla." modal variant="default" className="button-primary">
-        {close => (
-          <TableForm tables={tables} busy={busy} onCancel={close} submitLabel="Agregar mesa y generar QR"
-            onSubmit={values => void run(async () => { await mutation("tables", values); close(); }, `Mesa ${values.name} creada con su QR.`)} />
-        )}
-      </PanelButton>
-    </div>
+    <PanelButton label="Agregar una mesa" title="Nueva mesa" description="Se genera su código QR al guardarla." modal variant="default" className="button-primary">
+      {close => (
+        <TableForm busy={busy} onCancel={close} submitLabel="Agregar mesa y generar QR"
+          onSubmit={values => void run(async () => { await mutation("tables", values); close(); }, `Mesa ${values.name} creada con su QR.`)} />
+      )}
+    </PanelButton>
   );
 }

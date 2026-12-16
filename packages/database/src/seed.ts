@@ -29,7 +29,13 @@ async function seed() {
   for (const [name, description, price, category, station] of products) {
     if (!await db.product.findFirst({ where: { name } })) await db.product.create({ data: { name, description, price, categoryId: ids[category], station } });
   }
-  for (let i = 1; i <= 6; i++) await db.diningTable.upsert({ where: { name: String(i) }, create: { name: String(i), zone: i <= 3 ? "Jardín" : "Terraza", seats: 4, qrToken: randomBytes(24).toString("base64url") }, update: {} });
+  // Las zonas existen como registro (Gestión → Zonas): sin él, las mesas mostraban una zona que no se podía administrar.
+  const zoneIds: Record<string, string> = {};
+  for (const [position, name] of ["Jardín", "Terraza"].entries()) zoneIds[name] = (await db.diningZone.upsert({ where: { name }, create: { name, position }, update: {} })).id;
+  for (let i = 1; i <= 6; i++) {
+    const zone = i <= 3 ? "Jardín" : "Terraza";
+    await db.diningTable.upsert({ where: { name: String(i) }, create: { name: String(i), zone, zoneId: zoneIds[zone], seats: 4, qrToken: randomBytes(24).toString("base64url") }, update: {} });
+  }
   console.log("Semilla local lista: carta y seis mesas de demostración. Contraseña en SEED_PASSWORD; no se imprime.");
 }
 seed().catch(e => { console.error(e.message); process.exitCode = 1; }).finally(() => db.$disconnect());

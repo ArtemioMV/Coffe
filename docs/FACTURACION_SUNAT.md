@@ -17,7 +17,7 @@ Antes de pasar a producción necesitas únicamente tres cosas (todas gestionadas
    - Crea un usuario secundario en SUNAT Operaciones en Línea con permiso de emisión de comprobantes electrónicos.
    - En `.env` se ingresa **solo el nombre del usuario secundario** (sin anteponer el RUC; el sistema compone `{RUC}{SUNAT_SOL_USER}` automáticamente).
 3. **Datos fiscales del emisor en el panel**:
-   - Ingresa a **Panel → Gestión del restaurante → Configuración y personal**.
+   - Ingresa a **Panel → Gestión del restaurante → Configuración**.
    - Configura **Razón social**, **RUC (11 dígitos)**, **Dirección fiscal** y **Tasa IGV** (`0.18`).
    - Crea tus series oficiales:
      - Boletas: serie de 4 caracteres que empiece con `B` (ej. `B001`).
@@ -77,7 +77,7 @@ Beta (`https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService`) valida la 
    - `SUNAT_ENV=beta`;
    - `SUNAT_SOL_USER=MODDATOS` y `SUNAT_SOL_PASS=moddatos`;
    - `SUNAT_CERT_PATH` apuntando a un `.pfx` (puede ser de prueba).
-2. **Panel → Gestión → Configuración y personal**:
+2. **Panel → Gestión → Configuración**:
    - RUC, razón social y dirección;
    - series `B001`, `F001` y, para notas de crédito, `BC01`/`FC01`.
 3. Cobrar una cuenta en **Caja** y emitir el documento. El worker lo firma, lo envía y guarda el CDR.

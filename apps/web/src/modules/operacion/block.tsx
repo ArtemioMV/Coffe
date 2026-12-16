@@ -9,7 +9,7 @@ export function Block({ title, actions, note, children }: { title: string; actio
     <section className="surface">
       <div className="table-head">
         <h2>{title}</h2>
-        {actions && <div className="order-actions">{actions}</div>}
+        {actions && <div className="table-filters">{actions}</div>}
       </div>
       {note && <p className="small-note">{note}</p>}
       {children}

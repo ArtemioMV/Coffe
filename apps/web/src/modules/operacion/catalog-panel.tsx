@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { money } from "@restaurant/contracts";
 import { SidePanel } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
 import { ActionMenu } from "@/components/action-menu";
@@ -27,7 +26,7 @@ export function CatalogAdvanced({ data, execute }: { data: Meta; execute: Execut
   const close = () => setEditing(null);
 
   return (
-    <Block title="Catálogo avanzado" note="Precio, foto y disponibilidad del día se cambian en Carta. Aquí van la ficha completa, las opciones y los combos."
+    <Block title="Catálogo avanzado" note="Nombre, precio, categoría, estación, foto, descripción y disponibilidad se cambian en Carta. Aquí van los minutos de preparación, alérgenos, características, la visibilidad en la carta QR, las opciones y los combos."
       actions={
         <label className="search-field table-search">
           <Search aria-hidden />
@@ -38,12 +37,13 @@ export function CatalogAdvanced({ data, execute }: { data: Meta; execute: Execut
       <div className="table-scroll">
         <table>
           <caption className="sr-only">Productos del catálogo avanzado</caption>
-          <thead><tr><th>Producto</th><th className="numeric hide-narrow">Precio</th><th className="numeric hide-narrow">Opciones</th><th className="hide-narrow">Carta QR</th><th><span className="sr-only">Acciones</span></th></tr></thead>
+          <thead><tr><th>Producto</th><th className="numeric hide-narrow">Minutos</th><th className="hide-narrow">Alérgenos</th><th className="numeric hide-narrow">Grupos de opciones</th><th className="hide-narrow">Carta QR</th><th><span className="sr-only">Acciones</span></th></tr></thead>
           <tbody>
             {paged.pageItems.map(p => (
               <tr key={p.id}>
-                <td><strong>{p.name}</strong><small>{category(p.categoryId)}{!p.active && " · Retirado"}</small><small className="show-narrow">{money(p.price)} · {p.groups.length} grupos de opciones</small></td>
-                <td className="numeric hide-narrow">{money(p.price)}</td>
+                <td><strong>{p.name}</strong><small>{category(p.categoryId)}{!p.active && " · Retirado"}</small><small className="show-narrow">{p.estimatedMinutes ? `${p.estimatedMinutes} min · ` : ""}{p.groups.length} grupos de opciones{p.visibleQR ? "" : " · oculto en QR"}</small></td>
+                <td className="numeric hide-narrow">{p.estimatedMinutes ?? "—"}</td>
+                <td className="hide-narrow">{p.allergens.length ? p.allergens.join(", ") : "—"}</td>
                 <td className="numeric hide-narrow">{p.groups.length}</td>
                 <td className="hide-narrow">{p.visibleQR ? "Visible" : "Oculto"}</td>
                 <td><div className="row-actions"><ActionMenu label={`Acciones de ${p.name}`} actions={[
@@ -52,14 +52,14 @@ export function CatalogAdvanced({ data, execute }: { data: Meta; execute: Execut
                 ]} /></div></td>
               </tr>
             ))}
-            {!paged.total && <tr><td colSpan={5}>{term ? `Ningún producto coincide con «${query}».` : "La carta todavía no tiene productos."}</td></tr>}
+            {!paged.total && <tr><td colSpan={6}>{term ? `Ningún producto coincide con «${query}».` : "La carta todavía no tiene productos."}</td></tr>}
           </tbody>
         </table>
       </div>
       <Pagination {...paged} onPage={paged.setPage} label="productos" />
 
       <SidePanel open={editing?.part === "ficha" && Boolean(product)} onClose={close} title={product ? `Ficha de «${product.name}»` : "Ficha del producto"}>
-        {product && editing?.part === "ficha" && <ProductForm key={`${product.id}-${product.version}`} product={product} data={data} execute={execute} close={close} />}
+        {product && editing?.part === "ficha" && <ProductForm key={`${product.id}-${product.version}`} product={product} execute={execute} close={close} />}
       </SidePanel>
       <SidePanel open={editing?.part === "opciones" && Boolean(product)} onClose={close} wide
         title={product ? `Opciones y combos de «${product.name}»` : "Opciones y combos"}
@@ -70,31 +70,21 @@ export function CatalogAdvanced({ data, execute }: { data: Meta; execute: Execut
   );
 }
 
-function ProductForm({ product: p, data, execute, close }: { product: AdvancedProduct; data: Meta; execute: Execute; close: () => void }) {
+/** Solo lo que Carta no edita; nombre, precio, categoría, estación, foto, descripción y publicación van en Carta. */
+function ProductForm({ product: p, execute, close }: { product: AdvancedProduct; execute: Execute; close: () => void }) {
   return (
     <form onSubmit={e => {
       e.preventDefault();
       const f = new FormData(e.currentTarget);
       void execute(`products/${p.id}`, {
-        name: f.get("name"), description: f.get("description"), price: f.get("price"), categoryId: f.get("categoryId"), station: f.get("station"),
-        imageUrl: f.get("imageUrl"), estimatedMinutes: f.get("minutes") ? Number(f.get("minutes")) : null, allergens: list(f.get("allergens")), tags: list(f.get("tags")),
-        visibleQR: f.get("visibleQR") === "on", active: f.get("active") === "on", available: f.get("available") === "on", version: p.version
+        estimatedMinutes: f.get("minutes") ? Number(f.get("minutes")) : null, allergens: list(f.get("allergens")), tags: list(f.get("tags")),
+        visibleQR: f.get("visibleQR") === "on", version: p.version
       }, "PUT").then(ok => { if (ok) close(); });
     }}>
-      <div className="operation-fields">
-        <label>Nombre<input name="name" defaultValue={p.name} required /></label>
-        <label>Precio (S/)<input name="price" type="number" min="0" step="0.01" defaultValue={p.price} required /></label>
-        <label>Categoría<select name="categoryId" defaultValue={p.categoryId}>{data.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label>Estación<select name="station" defaultValue={p.station}>{data.stations.map(s => <option key={s.id} value={s.code}>{s.name}</option>)}</select></label>
-        <label>Ruta o URL HTTPS de foto<input name="imageUrl" defaultValue={p.imageUrl} maxLength={500} /></label>
-        <label>Preparación estimada (minutos)<input name="minutes" type="number" min="1" max="240" defaultValue={p.estimatedMinutes ?? ""} /></label>
-      </div>
-      <label>Descripción<textarea name="description" defaultValue={p.description} maxLength={1000} /></label>
-      <label>Alérgenos informados (separados por comas)<input name="allergens" defaultValue={p.allergens.join(", ")} /></label>
-      <label>Características (separadas por comas)<input name="tags" defaultValue={p.tags.join(", ")} /></label>
-      <label><input name="visibleQR" type="checkbox" defaultChecked={p.visibleQR} />Visible en carta QR</label>
-      <label><input name="active" type="checkbox" defaultChecked={p.active} />Producto activo</label>
-      <label><input name="available" type="checkbox" defaultChecked={p.available} />Disponible manualmente</label>
+      <label>Preparación estimada (minutos)<input name="minutes" type="number" min="1" max="240" defaultValue={p.estimatedMinutes ?? ""} /></label>
+      <label>Alérgenos informados (separados por comas)<input name="allergens" maxLength={600} defaultValue={p.allergens.join(", ")} /></label>
+      <label>Características (separadas por comas)<input name="tags" maxLength={400} defaultValue={p.tags.join(", ")} /></label>
+      <label><input name="visibleQR" type="checkbox" defaultChecked={p.visibleQR} />Visible en la carta QR</label>
       <div className="order-actions">
         <Button className="button-primary">Guardar ficha del producto</Button>
         <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>

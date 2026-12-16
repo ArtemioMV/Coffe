@@ -12,6 +12,7 @@ import { KitchenBoard } from "@/modules/pedidos/kitchen-board";
 import { PendingEdit } from "@/modules/pedidos/pending-edit";
 import { accountKey, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 import { Pagination, usePaged } from "@/components/pagination";
+import { Select } from "@/components/select";
 import { UndoButton } from "@/modules/pedidos/undo-button";
 
 const accountDueCents = (group: Order[]) => accountTotals(group).due;
@@ -400,21 +401,16 @@ export function OrdersView({ orders, tables = [], user, run, busy, onCollect }: 
         </div>
       )}
 
-      <div className="filter-row">
-        <label>
-          Mostrar
-          <select value={filter} onChange={e => setFilter(e.target.value)}>
-            <option value="active">Pendientes de entrega</option>
-            <option value="unpaid">Pendientes de cobro</option>
-            <option value="all">Todos los pedidos</option>
-            {Object.entries(statusLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {accounts.length > 0 && <p>{accounts.length} {accounts.length === 1 ? "pedido" : "pedidos"}</p>}
+      <div className="table-head">
+        <p className="small-note table-summary">{accounts.length === 1 ? "1 pedido" : `${accounts.length} pedidos`} en esta vista</p>
+        <div className="table-filters">
+          <Select aria-label="Mostrar" value={filter} onChange={e => setFilter(e.target.value)} options={[
+            { value: "active", label: "Pendientes de entrega" },
+            { value: "unpaid", label: "Pendientes de cobro" },
+            { value: "all", label: "Todos los pedidos" },
+            ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))
+          ]} />
+        </div>
       </div>
 
       {accounts.length ? (

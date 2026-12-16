@@ -6,6 +6,7 @@ import { api, dateTime, mutation, type Run, type Table, type User } from "@/lib/
 import { ActionMenu } from "@/components/action-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SidePanel } from "@/components/side-panel";
+import { Select } from "@/components/select";
 import { TransferPanel } from "./table-transfer";
 
 type Dialog = "code" | "history" | "qr" | "edit" | "move" | "rotate" | "deactivate" | null;
@@ -84,7 +85,7 @@ export function TableMenu({ table, tables, user, run, busy, resolved, primaryVis
       </SidePanel>
 
       <SidePanel open={dialog === "edit"} onClose={close} title={`Editar la mesa ${table.name}`} description="El QR impreso sigue funcionando: cambiar el nombre, la zona o los asientos no lo invalida." modal>
-        {dialog === "edit" && <TableForm table={table} tables={tables} busy={busy} onCancel={close} onSubmit={values => void run(async () => {
+        {dialog === "edit" && <TableForm table={table} busy={busy} onCancel={close} onSubmit={values => void run(async () => {
           await mutation(`tables/${table.id}`, values, "PATCH");
           close();
         }, `Mesa ${values.name} actualizada.`)} />}
@@ -105,29 +106,48 @@ export function TableMenu({ table, tables, user, run, busy, resolved, primaryVis
   );
 }
 
-/** Nombre, zona y asientos. Alta y edición usan el mismo formulario; la zona sugiere las ya existentes. */
-export function TableForm({ table, tables, busy, onSubmit, onCancel, submitLabel = "Guardar mesa" }: {
+/**
+ * Nombre, zona y asientos. Alta y edición usan el mismo formulario. La zona se elige entre las registradas:
+ * crearlas, renombrarlas o desactivarlas se hace solo en Gestión → Zonas (antes se escribían aquí a mano).
+ */
+export function TableForm({ table, busy, onSubmit, onCancel, submitLabel = "Guardar mesa" }: {
   table?: Table;
-  tables: Table[];
   busy: boolean;
   onSubmit: (values: { name: string; zone: string; seats: number }) => void;
   onCancel: () => void;
   submitLabel?: string;
 }) {
-  const zones = [...new Set(tables.map(t => t.zone))].sort((a, b) => a.localeCompare(b, "es"));
-  const listId = `zonas-${table?.id ?? "nueva"}`;
+  const [zones, setZones] = useState<string[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ zones: { name: string }[] }>("tables/zones", { signal: controller.signal })
+      .then(r => setZones(r.zones.map(z => z.name)))
+      .catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, []);
+  // Una mesa en una zona desactivada la conserva al editar otros datos.
+  const options = zones && table && !zones.includes(table.zone) ? [table.zone, ...zones] : zones ?? [];
+  if (error) return <p role="alert" className="error-banner">{error}</p>;
+  if (!zones) return <p role="status">Cargando zonas…</p>;
+  if (!options.length) return (
+    <>
+      <p className="info-banner">Todavía no hay zonas. Créalas en Gestión del restaurante → Zonas, estaciones y plano; luego agrega la mesa.</p>
+      <div className="order-actions"><Button type="button" variant="ghost" onClick={onCancel}>Cerrar</Button></div>
+    </>
+  );
   return (
     <form onSubmit={e => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
-      onSubmit({ name: String(data.get("name")).trim(), zone: String(data.get("zone")).trim(), seats: Number(data.get("seats")) });
+      onSubmit({ name: String(data.get("name")).trim(), zone: String(data.get("zone")), seats: Number(data.get("seats")) });
     }}>
       <label>Nombre o número<input name="name" required maxLength={40} placeholder="Ej.: Terraza 5" defaultValue={table?.name} /></label>
       <div className="form-grid">
-        <label>Zona<input name="zone" required maxLength={60} list={listId} defaultValue={table?.zone ?? zones[0] ?? "Jardín"} /></label>
+        <label>Zona<Select name="zone" required defaultValue={table?.zone ?? options[0]} options={options.map(zone => ({ value: zone, label: zone }))} /></label>
         <label>Asientos<input name="seats" type="number" min="1" max="50" required defaultValue={table?.seats ?? 4} /></label>
       </div>
-      <datalist id={listId}>{zones.map(zone => <option key={zone} value={zone} />)}</datalist>
+      <p className="small-note">Las zonas se crean y renombran en Gestión del restaurante → Zonas, estaciones y plano.</p>
       <div className="order-actions">
         <Button className="button-primary" disabled={busy}>{submitLabel}</Button>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancelar</Button>

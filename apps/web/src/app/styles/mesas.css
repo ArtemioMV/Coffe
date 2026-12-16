@@ -5,8 +5,6 @@
   gap: 1rem;
 }
 .mesas-workspace > * { min-width: 0; }
-.mesas-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .65rem; }
-.mesas-overview h2 { margin: 0; color: var(--brand-ink); }
 .mesas-view-switch { display: flex; gap: .35rem; }
 .mesas-legend { display: flex; flex-wrap: wrap; gap: .5rem .9rem; color: var(--ink-secondary); font-size: .8rem; margin: 0; padding: 0; list-style: none; }
 .mesas-legend li, .mesa-tile-state { display: inline-flex; align-items: center; gap: .35rem; }
@@ -15,7 +13,6 @@
 .mesa-filter-btn:hover { border-color: var(--carmine); color: var(--carmine); }
 .mesa-filter-btn.active { background: var(--carmine); border-color: var(--carmine); color: #fff; }
 .mesa-filter-btn.active .dot { background: #fff; }
-.mesa-zone-select { width: auto; min-width: 150px; margin-left: auto; }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .dot-libre { background: var(--green); }
 .dot-atencion { background: var(--carmine); }
@@ -88,9 +85,6 @@
 @media (max-width: 950px) {
   .mesas-workspace { grid-template-columns: minmax(0, 1fr); }
   .mesa-detail { position: static; }
-}
-@media (max-width: 600px) {
-  .mesa-zone-select { margin-left: 0; width: 100%; }
 }
 
 .mesa-account { padding: .65rem 0; border-bottom: 1px solid var(--line); }

@@ -5,16 +5,18 @@ import { serial } from "@/lib/transaction";
 import { type Actor, requireRole } from "@/lib/actor";
 import { event } from "@/modules/notificaciones/service";
 import { invalidateMenu } from "./service";
-import { removeReplacedPhoto } from "./product-editor";
+
+/**
+ * Ficha avanzada: solo lo que Carta no edita (minutos, alérgenos, características y visibilidad en la carta QR).
+ * Nombre, precio, categoría, estación, foto, descripción y publicación se editan únicamente en Carta.
+ */
+const advancedInput = productInput.pick({ estimatedMinutes: true, allergens: true, tags: true, visibleQR: true }).extend({ version: z.number().int().min(0) });
 
 export async function saveAdvancedProduct(id: string, input: unknown, actor: Actor) {
   assert(actor.role === "ADMIN", 403, "Solo administración puede editar la carta");
-  const data = productInput.extend({ version: z.number().int().min(0) }).parse(input);
-  const { version, ...values } = data;
+  const { version, ...values } = advancedInput.parse(input);
   const result = await serial(async tx => {
-    assert(await tx.kitchenStation.findUnique({ where: { code: values.station } }), 422, "Estación no registrada");
     assert((await tx.product.updateMany({ where: { id, version }, data: { ...values, version: { increment: 1 } } })).count, 409, "El producto cambió");
-    await removeReplacedPhoto(tx, { id, imageUrl: values.imageUrl });
     await tx.auditLog.create({ data: { actorId: actor.id, action: "product.advanced", resource: id } });
     await event(tx, "product.updated", id, "Carta actualizada", []);
     return tx.product.findUniqueOrThrow({ where: { id } });

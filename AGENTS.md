@@ -78,6 +78,8 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
   - Texto de controles y etiquetas: `--control-text` (14 px), mismo grosor en todas las etiquetas.
   - Casillas y opciones de 18 px.
   - Nunca fijar alturas ni tamaños de letra propios en un control. La prueba `tests/e2e/controles.spec.ts` falla si algo se sale.
+- **Controles de una sección en una sola fila (pedido del usuario, 2026-12-16).** Título a la izquierda y, a la derecha y juntos, selector, buscador, cambio de vista y botón «Agregar…» (`.table-head` + `.table-filters`; `Block` ya lo hace). Nunca un selector en una fila debajo de los botones ni un botón suelto en medio de la cabecera.
+- **Cada dato se edita en un solo lugar (pedido del usuario, 2026-12-16).** Antes de agregar un formulario, busca si ese dato ya se edita en otra pantalla; si es así, enlaza o explica dónde se cambia, no lo dupliques.
 - **Sin acordeones para formularios ni listas largas (pedido del usuario, 2026-11-25).**
   - Formularios largos: botón que abre `SidePanel`/`PanelButton` (panel lateral; en celular sube desde abajo).
   - Formularios cortos y confirmaciones: `PanelButton modal` (ventana flotante).
@@ -97,6 +99,19 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - Comprobar a 390 px que `document.documentElement.scrollWidth` no supere el ancho de la pantalla.
 
 ## Coordinación entre agentes
+
+### 2026-12-16 · Claude Code: cada dato en un solo lugar y controles alineados
+
+- **Edición duplicada retirada** (regla nueva en «Reglas de interfaz»):
+  - **Platos:** Catálogo avanzado ya no edita nombre, precio, categoría, estación, foto, descripción ni disponibilidad (eso es de Carta). `saveAdvancedProduct` acepta solo minutos, alérgenos, características y visibilidad QR, con versión (409). Prueba `tests/integration/ficha-avanzada.test.ts`.
+  - **Personal:** el alta y el PIN pasan a Usuarios («Dar de alta personal», «⋮ → Cambiar PIN», este último solo para personal activo que no es ADMIN). Gestión → «Configuración y personal» se llama ahora **«Configuración»**. La API sigue en `operations/staff` y `operations/staff/:id/pin`.
+  - **Zonas:** se crean, renombran y desactivan solo en Gestión → Zonas. El formulario de mesa elige entre las zonas activas (`GET tables/zones`). El plano guarda solo posición y tipo: `saveTableLayout` ya no cambia la zona. El servidor rechaza con 422 asignar una mesa a una zona desactivada; un nombre nuevo que llegue por la API se registra como zona (`modules/mesas/zones.ts`). La semilla crea las zonas Jardín y Terraza y enlaza las mesas. Prueba `tests/integration/zonas-mesas.test.ts`.
+  - **Stock:** corregir el saldo a mano se hace solo con «Conteo físico», que pasa de Gestión → Compras a Inventario (ADMIN y supervisión). El movimiento manual queda en «Entrada o merma» (sin «Ajuste» en la pantalla; la API aún lo acepta).
+  - Revisado sin duplicados: categorías (solo Carta), recetas (solo Inventario), alta de insumos (solo Inventario), configuración vs. portada (campos distintos).
+- **Controles alineados:** `.table-filters` (`styles/controles.css`) pone selector, buscador, cambio de vista y botón en una sola fila a la derecha del título, y bajo 720 px a lo ancho. Aplicado en Mesas (zona + Salón/Lista + «Agregar una mesa»), Carta (ya no se baja «Agregar plato»), Usuarios, Pedidos («Mostrar»), plano de mesas y todo `Block`. Se borraron `.filter-row`, `.mesas-overview` y `.mesa-zone-select`. Recorrido visual temporal de todas las pestañas (ADMIN, cocina, mozo) a 1440 y 390 px, ya borrado.
+- **Pruebas:** E2E nuevo «usuarios: alta del personal y cambio de PIN» en `acciones-menu.spec`; `acciones-menu` elige la zona con `selectOption`; `controles.spec` y `qa-panel.spec` usan la pestaña «Configuración».
+- **Verificación:** `typecheck` OK; 397 unitarias; 120 de integración; E2E 39/39.
+- **Árbol compartido:** el commit lleva solo estos cambios. Quedan sin confirmar, de otro agente en curso: avisos (`toast.tsx`, `use-run.ts`), turno de caja, carta pública, acceso, seguimiento, libro, `confirmaciones.spec.ts` y la parte de avisos de `controles.css`.
 
 ### 2026-12-15 (2) · Claude Code: auditoría de tablas, acordeones, formularios y barras de acento
 

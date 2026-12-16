@@ -148,7 +148,7 @@ export function FinancePanel({ user, refresh = 0, onMutate }: { user: User; refr
               const options = data.series.filter(s => s.type === "NOTA_CREDITO" && s.series.startsWith(annulling.type === "FACTURA" ? "F" : "B"));
               return options.length
                 ? <label>Serie de la nota de crédito<Select name="seriesId" required options={options.map(s => ({ value: s.id, label: s.series }))} /></label>
-                : <p className="info-banner">No hay una serie de nota de crédito que empiece con {annulling.type === "FACTURA" ? "F" : "B"}. Créala en Gestión del restaurante → Configuración y personal.</p>;
+                : <p className="info-banner">No hay una serie de nota de crédito que empiece con {annulling.type === "FACTURA" ? "F" : "B"}. Créala en Gestión del restaurante → Configuración.</p>;
             })()}
             <label>Motivo<Select name="reasonCode" required defaultValue="01" options={[...creditNoteReasons]} /></label>
             <label>Detalle<input name="reason" minLength={5} maxLength={250} required /></label>

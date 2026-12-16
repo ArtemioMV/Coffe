@@ -23,6 +23,7 @@ import { currentShift, openShift, closeShift, shiftHistory } from "@/modules/caj
 import { createGuestSession, guestAccount, guestAction, guestSession, guestVisitCode, verifyGuestVisit } from "@/modules/cuentas/guest";
 import { editPendingOrder } from "@/modules/pedidos/edit";
 import { moveAttention } from "@/modules/mesas/transfers";
+import { activeZones, tableZone } from "@/modules/mesas/zones";
 import { loginPin } from "@/modules/identidad/staff";
 import { configuredBusiness, publicContact, settings } from "@/modules/configuracion/service";
 import { setRequestArea, withRequest } from "@/lib/request-context";
@@ -161,11 +162,12 @@ async function route(request: Request, context: Context) {
       return json({ name: table.name, zone: table.zone, open: Boolean(attention), ordering: attention?.status === "OPEN", mine, otherWaiter, id: mine ? table.id : undefined });
     }
     if (path === "tables" && method === "GET") { const actor = await requireUser(["ADMIN", "WAITER", "CASHIER"]); return json({ tables: await tableList(actor) }); }
+    if (path === "tables/zones" && method === "GET") { await requireUser(["ADMIN"]); return json({ zones: await activeZones() }); }
     if (path === "tables" && method === "POST") {
       const actor = await requireUser(["ADMIN"]);
       const data = tableInput.parse(await body(request));
       const table = await serial(async tx => {
-        const zone = await tx.diningZone.upsert({ where: { name: data.zone }, create: { name: data.zone }, update: {} });
+        const zone = await tableZone(tx, data.zone);
         const result = await tx.diningTable.create({ data: { ...data, zoneId: zone.id, qrToken: randomBytes(24).toString("base64url") } });
         await tx.auditLog.create({ data: { actorId: actor.id, action: "table.create", resource: result.id } });
         await event(tx, "table.created", result.id, "Mesa registrada", []); return result;
@@ -179,7 +181,10 @@ async function route(request: Request, context: Context) {
         const data = parsePatch(tableInput, await body(request));
         const table = await serial(async tx => {
           if (data.active === false) assert(!await tx.attention.findFirst({ where: { tableId: id, closedAt: null } }), 409, "Cierra la atención antes de desactivar la mesa");
-          const zone = data.zone ? await tx.diningZone.upsert({ where: { name: data.zone }, create: { name: data.zone }, update: {} }) : null;
+          const current = await tx.diningTable.findUnique({ where: { id }, select: { zone: true } });
+          assert(current, 404, "Mesa no encontrada");
+          // Mantener la zona actual no exige que siga activa; moverla a otra, sí.
+          const zone = data.zone && data.zone !== current.zone ? await tableZone(tx, data.zone) : null;
           const result = await tx.diningTable.update({ where: { id }, data: { ...data, ...(zone ? { zoneId: zone.id } : {}), version: { increment: 1 } } });
           await tx.auditLog.create({ data: { actorId: actor.id, action: "table.update", resource: id } }); return result;
         });

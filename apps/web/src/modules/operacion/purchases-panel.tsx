@@ -65,7 +65,7 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
       <Pagination {...pagedPurchases} onPage={pagedPurchases.setPage} label="compras" />
     </Block>
 
-    <Block title="Producción y conteo" note={hasIngredients ? "Lotes de preparaciones propias (salsas, masas…), su receta por unidad y el conteo físico del almacén." : NEEDS_INGREDIENTS}
+    <Block title="Producción" note={hasIngredients ? "Lotes de preparaciones propias (salsas, masas…) y su receta por unidad. El conteo físico del almacén está en Inventario." : NEEDS_INGREDIENTS}
       actions={hasIngredients && <>
         <PanelButton label="Lote de preparación" title="Registrar lote de preparación" description="Descuenta los insumos de su subreceta y suma la preparación al inventario." modal>
           {close => preparations.length
@@ -74,9 +74,6 @@ export function PurchasesPanel({ data, execute }: { data: Meta; execute: Execute
         </PanelButton>
         <PanelButton label="Subreceta" title="Subreceta por unidad producida" description="Qué insumos consume producir una unidad de la preparación." wide>
           {close => <RecipePreparation data={data} execute={execute} close={close} />}
-        </PanelButton>
-        <PanelButton label="Conteo físico" title="Conteo físico" description="Ajusta el saldo al conteo real del almacén; queda registrado con tu usuario." modal>
-          {close => <PhysicalCount data={data} execute={execute} close={close} />}
         </PanelButton>
       </>} />
   </>;
@@ -156,15 +153,5 @@ function RecipePreparation({ data, execute, close }: { data: Meta; execute: Exec
         <Button className="button-primary">Guardar subreceta</Button>
       </form>
     ) : <p className="info-banner">Hace falta al menos otro insumo para armar la subreceta.</p>)}
-  </>;
-}
-
-function PhysicalCount({ data, execute, close }: { data: Meta; execute: Execute; close: () => void }) {
-  const [id, setId] = useState("");
-  const ingredient = data.ingredients.find(i => i.id === id);
-  return <>
-    <label>Insumo<Select value={id} onChange={e => setId(e.target.value)} placeholder="Elige el insumo" options={data.ingredients.map(i => ({ value: i.id, label: `${i.name} (${i.unit})` }))} /></label>
-    {ingredient && <OperationForm key={`${id}-${ingredient.version}`} onDone={close} title="Conteo físico" submitLabel="Registrar conteo" path="count" execute={execute} extra={{ ingredientId: id, version: ingredient.version }}
-      fields={[{ name: "counted", label: `Cantidad contada (${ingredient.unit}) · saldo actual ${ingredient.stock}`, type: "number", min: "0", step: "0.001", required: true }, { name: "reason", label: "Motivo o acta de conteo", required: true }]} />}
   </>;
 }

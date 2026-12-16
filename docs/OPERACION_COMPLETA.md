@@ -23,7 +23,7 @@ En una base nueva, tras el primer arranque ejecuta `node scripts/stack.mjs admin
 
 El servicio Docker `backup` guarda un dump diario en `backups/docker`, comprueba el archivo y cada mes lo restaura en una base aislada que elimina tras la prueba. `last-success` y `last-restore-month` son los marcadores de comprobación. Conservar una copia externa según la política del restaurante; un dump diario no ofrece recuperación de quince minutos.
 
-Configuración y personal → Diagnóstico muestra salud y eventos pendientes sin contenido privado. El reintento administrativo conserva el evento; debe esperarse a que termine su arrendamiento para evitar envíos simultáneos. La auditoría conserva el actor de cada operación.
+Configuración → Diagnóstico muestra salud y eventos pendientes sin contenido privado. El reintento administrativo conserva el evento; debe esperarse a que termine su arrendamiento para evitar envíos simultáneos. La auditoría conserva el actor de cada operación.
 
 ## Conexiones pospuestas
 

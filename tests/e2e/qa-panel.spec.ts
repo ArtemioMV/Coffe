@@ -63,7 +63,7 @@ for (const role of Object.keys(sections) as (keyof typeof sections)[]) {
         for (const [option, heading] of [
           // Las categorías se gestionan en Carta; Catálogo avanzado queda para la ficha completa y los combos.
           ["Compras y producción", "Proveedores"], ["Catálogo avanzado", "Catálogo avanzado"],
-          ["Zonas, estaciones y plano", "Plano de mesas"], ["Configuración y personal", "Configuración del restaurante"],
+          ["Zonas, estaciones y plano", "Plano de mesas"], ["Configuración", "Configuración del restaurante"],
         ]) {
           await stage.getByRole("button", { name: option, exact: true }).click();
           await expect(stage.getByRole("heading", { name: heading, exact: true })).toBeVisible();
