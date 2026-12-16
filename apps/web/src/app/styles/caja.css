@@ -4,9 +4,6 @@
 .cash-desk .surface { margin: 0; }
 
 /* Turno */
-.cash-shift { border-left: 4px solid var(--line-strong); }
-.cash-shift.is-open { border-left-color: var(--green); }
-.cash-shift.is-closed { border-left-color: var(--gold); }
 .cash-shift-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
 .cash-shift-head h2 { margin: 0 0 .15rem; font-size: 1.05rem; }
 .cash-shift-head p { margin: 0; font-size: .875rem; color: var(--ink-secondary); }
@@ -26,7 +23,7 @@
 .cash-accounts { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
 .cash-accounts button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem .7rem; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); text-align: left; }
 .cash-accounts button:hover { border-color: var(--line-strong); }
-.cash-accounts button[aria-pressed="true"] { border-color: var(--carmine); box-shadow: inset 3px 0 0 var(--carmine); }
+.cash-accounts button[aria-pressed="true"] { border-color: var(--carmine); box-shadow: 0 0 0 1px var(--carmine); }
 .cash-account-main, .cash-account-side { display: grid; gap: .1rem; min-width: 0; }
 .cash-account-main strong { font-size: .9rem; }
 .cash-account-main span { font-size: .75rem; color: var(--muted); }

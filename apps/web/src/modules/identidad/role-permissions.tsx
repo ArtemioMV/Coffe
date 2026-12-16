@@ -4,6 +4,7 @@ import { Button } from "@restaurant/ui";
 import { ADJUSTABLE_AREAS, ROLE_AREAS, type AdjustableRole, type PanelArea } from "@restaurant/contracts";
 import { api, mutation, type Run } from "@/lib/client";
 import { areaNames, roleNames } from "@/lib/roles";
+import { PanelButton } from "@/components/side-panel";
 
 type Removed = Record<AdjustableRole, PanelArea[]>;
 type Stored = { version: number; data: Removed };
@@ -32,25 +33,27 @@ export function RolePermissions({ run, busy }: { run: Run; busy: boolean }) {
     setDraft(d => d && { ...d, [role]: allowed ? d[role].filter(a => a !== area) : [...d[role], area] });
   };
 
-  const save = () => {
+  const save = (close: () => void) => {
     if (!stored || !draft) return;
     void run(async () => {
       const saved = await mutation<Stored>("admin/permissions", { version: stored.version, data: draft }, "PUT");
       setStored(saved);
       setDraft(saved.data);
+      touched.current = false;
+      close();
     }, "Permisos guardados. Cada persona los ve al recargar su panel; el sistema los aplica desde ya.");
   };
+  const discard = () => { if (stored) setDraft(stored.data); touched.current = false; };
 
   return (
     <section className="surface" aria-labelledby="permisos-titulo" aria-busy={!draft && !error}>
       <div className="table-head">
         <h2 id="permisos-titulo">Permisos por rol</h2>
-      </div>
-      <p className="small-note">Quita a un rol las secciones que no necesita. Pedidos, mesas y Mi perfil no se quitan: son su trabajo diario. Administración siempre ve todo.</p>
-      {error && <p role="alert" className="error-banner">{error}</p>}
-      {!draft && !error && <p className="small-note">Cargando permisos…</p>}
-      {draft && stored && (
-        <form onSubmit={e => { e.preventDefault(); save(); }}>
+        {draft && stored && (
+          <PanelButton label="Editar permisos" title="Permisos por rol"
+            description="Quita a un rol las secciones que no necesita. Pedidos, mesas y Mi perfil no se quitan: son su trabajo diario. Administración siempre ve todo.">
+            {close => (
+        <form onSubmit={e => { e.preventDefault(); save(close); }}>
           <div className="permissions-grid">
             {roles.map(role => (
               <fieldset key={role} className="permissions-role">
@@ -73,10 +76,38 @@ export function RolePermissions({ run, busy }: { run: Run; busy: boolean }) {
             ))}
           </div>
           <div className="order-actions">
-            <Button disabled={busy || same(draft, stored.data)}>Guardar permisos</Button>
-            {!same(draft, stored.data) && <Button type="button" variant="ghost" onClick={() => setDraft(stored.data)}>Descartar cambios</Button>}
+            <Button className="button-primary" disabled={busy || same(draft, stored.data)}>Guardar permisos</Button>
+            {!same(draft, stored.data) && <Button type="button" variant="ghost" onClick={discard}>Descartar cambios</Button>}
           </div>
         </form>
+            )}
+          </PanelButton>
+        )}
+      </div>
+      {error && <p role="alert" className="error-banner">{error}</p>}
+      {!stored && !error && <p className="small-note">Cargando permisos…</p>}
+      {stored && (
+        <div className="table-scroll">
+          <table>
+            <caption className="sr-only">Secciones que ve cada rol</caption>
+            <thead><tr><th>Rol</th><th>Secciones que ve</th></tr></thead>
+            <tbody>
+              <tr><td><strong>{roleNames.ADMIN}</strong></td><td>Todas</td></tr>
+              {roles.map(role => {
+                const removed = stored.data[role];
+                return (
+                  <tr key={role}>
+                    <td><strong>{roleNames[role]}</strong></td>
+                    <td>
+                      {ROLE_AREAS[role].filter(area => !removed.includes(area)).map(area => areaNames[area]).join(" · ")}
+                      {removed.length > 0 && <small>Quitadas: {removed.map(area => areaNames[area]).join(", ")}</small>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

@@ -70,6 +70,7 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 
 - **Sobrio y compacto.** Base 15 px; `h1` ≤ 2.4rem (portada incluida), `h2` 1.3rem, `h3` 1.05rem; títulos grandes en serif **sin negrita**. No subir tamaños.
 - **Sin fondos decorativos.** Nada de degradados, fondos de puntos o texturas, halos, brillos, sombras grandes ni fondos de color en cabeceras de tarjeta. Fondos lisos: crema (`--cream`) y blanco (`--paper`). La única franja permitida es `.posada-weave` (6 px).
+- **Sin barras de acento (pedido del usuario, 2026-12-15).** Nada de bordes laterales o superiores gruesos de color (`border-left: 3px`, `inset 3px 0 0`, `border-top: 4px`) en avisos, tarjetas, filas, pestañas activas, toasts ni notas. Bordes de 1 px; un estado se marca con texto, insignia o el contorno completo (`border-color`). Solo quedan el borde dorado de cabecera y pie y el subrayado de la página actual en el menú público.
 - **Sin píldoras ni etiquetas decorativas** («A la leña», «100% ingredientes», «Plato bandera», etiquetas flotantes tipo «¡Aquishito es pue!», barras superiores de colores). Las insignias (`.badge`) solo para estados reales (pedido listo, agotado…). Los botones de acción pequeños de las mesas usan forma de cápsula (`.capsule`), pedido expreso del usuario: es un botón, no una etiqueta.
 - **Sin iconos de relleno (pedido del usuario, 2026-11-25).** Nada de iconos dentro de círculos o cuadritos de color, medallones, números decorativos «01/02», rombitos bajo los títulos, ni un icono delante de cada enlace, plato o botón. La personalidad sale de la tipografía (serif, números de imprenta), la voz de los textos y piezas propias como la comanda o la nota de papel del carrusel. Solo se permiten iconos con función: menú hamburguesa, cerrar, buscar, + / − de cantidades, imprimir, chevron de acordeón, estrellas de reseña, la marca de WhatsApp y los iconos de herramientas del panel del personal.
 - **Un solo tamaño de control (pedido del usuario, 2026-11-25).**
@@ -96,6 +97,15 @@ El usuario rechazó explícitamente el estilo recargado. Al tocar la web:
 - Comprobar a 390 px que `document.documentElement.scrollWidth` no supere el ancho de la pantalla.
 
 ## Coordinación entre agentes
+
+### 2026-12-15 (2) · Claude Code: auditoría de tablas, acordeones, formularios y barras de acento
+
+- **Barras de acento retiradas** (regla nueva en «Reglas de interfaz»): avisos `.info-banner`/`.table-banner`, pestaña activa del panel, puntos del cliente, notas de cocina, KPI, turno de caja, cuenta elegida en Caja (ahora contorno), plato en el pedido, comandas de cocina (la atrasada lleva contorno rojo), mesas, toasts (borde completo del color del tipo), frase del carrusel, nota «comanda», panel de WhatsApp, menú móvil y rondas de la mesa. Borrado `.textil-divider` (sin uso) y los modificadores que solo coloreaban esas barras.
+- **Paginación:** Reportes (filas por dimensión, reposición, turnos y alertas) y alertas de Diagnóstico, con nombres legibles (`alertLabels` en `reportes/panel.tsx`). Tablas sin paginar a propósito, por tamaño acotado: diapositivas (máx. 6), series, medios de pago, estados de pedido, consumo de una cuenta e historial reciente de mesa (5).
+- **Formularios sueltos pasados a paneles:** «Catálogo avanzado» era un formulario largo en la página; ahora es una tabla paginada con buscador y «⋮ → Editar ficha / Opciones y combos» en panel lateral. «Mi perfil» muestra un resumen y cambia nombre y contraseña en ventanas flotantes. «Permisos por rol» muestra un resumen por rol y se edita en panel lateral (lo marcado sin guardar se conserva al cerrar y recargar).
+- **Se quedan en la página a propósito:** formularios públicos (ingreso, carta, Libro, sugerencias, seguimiento) y, en Caja, el cobro y la emisión de comprobante dentro del detalle de la cuenta elegida (son el contenido de ese detalle).
+- **Acordeones:** solo «Ver platos» y los textos legales de reseñas; ninguno envuelve formularios ni listas.
+- **Pruebas:** `perfil.spec` y `portada-permisos.spec` siguen el flujo con ventanas; nueva prueba de Catálogo avanzado en `acciones-menu.spec`. Verificación: `typecheck` OK; 397 unitarias; 115 de integración; E2E 35/35.
 
 ### 2026-12-15 · Claude Code: revisión del pulido de pantallas de otro agente, puertos de desarrollo y categorías
 

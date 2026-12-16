@@ -106,8 +106,6 @@
   align-self: start;
   justify-self: start;
   visibility: hidden;
-  padding-left: .65rem;
-  border-left: 2px solid var(--gold);
   font-family: Georgia, Cambria, "Times New Roman", serif;
   font-style: italic;
   font-size: .9rem;
@@ -175,7 +173,7 @@
 .carousel-note .note-sign { margin: .65rem 0 0; font-size: .78rem; }
 .note-comanda {
   font-family: "Courier New", Courier, monospace;
-  border-top: 4px solid var(--carmine);
+  border-top: 1px dashed var(--line-strong);
   border-bottom: 1px dashed var(--line-strong);
 }
 .note-comanda li { border-bottom: 1px dashed var(--line); }

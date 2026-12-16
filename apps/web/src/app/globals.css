@@ -110,12 +110,11 @@ small { font-size: .8rem; color: var(--muted); }
 .page-heading { margin-bottom: 1.25rem; }
 .page-heading p { color: var(--muted); font-size: .9rem; margin: 0; }
 .surface { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 1.05rem 1.2rem; margin-bottom: 1rem; box-shadow: var(--shadow-sm); }
-/* Avisos y alertas refinadas: tarjetas limpias con acento lateral sin fondos pintados pesados */
+/* Avisos: tarjeta lisa con borde fino; sin barras de acento. */
 .info-banner, .table-banner {
   padding: .85rem 1.15rem;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--gold);
   border-radius: 8px;
   color: var(--ink);
   font-size: .875rem;
@@ -128,7 +127,6 @@ small { font-size: .8rem; color: var(--muted); }
   justify-content: space-between;
   align-items: center;
   gap: .65rem;
-  border-left-color: var(--green);
 }
 .table-banner strong {
   color: var(--ink);
@@ -212,10 +210,10 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .workspace-nav nav button { display: flex; align-items: center; gap: .6rem; min-height: var(--control-height); padding: .35rem .7rem; border-radius: 8px; background: transparent; text-align: left; font-size: var(--control-text); font-weight: 600; color: var(--ink-secondary); transition: background-color .15s, color .15s; }
 .workspace-nav nav button svg { width: 17px; height: 17px; flex: none; }
 .workspace-nav nav button:hover:not(.active) { background: var(--surface-alt); color: var(--brand-ink); }
-.workspace-nav nav button.active { background: var(--carmine); color: #fff; box-shadow: inset 3px 0 0 var(--gold), var(--shadow-sm); }
+.workspace-nav nav button.active { background: var(--carmine); color: #fff; }
 .workspace-logout { margin-top: auto; width: 100%; justify-content: flex-start; }
 .workspace-menu-toggle { display: none; }
-.customer-points-box { padding: .75rem .9rem; margin: .75rem 0; background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--gold); border-radius: 8px; }
+.customer-points-box { padding: .75rem .9rem; margin: .75rem 0; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
 .customer-points-box p { margin: 0; font-size: .85rem; }
 
 .workspace-main { min-width: 0; padding: 1.5rem 2.5vw; background: var(--canvas); }
@@ -251,7 +249,7 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
 .order-card-header h2 { font-size: 1.1rem; margin-bottom: .2rem; }
 .order-item { padding: .55rem 0; border-bottom: 1px solid var(--line); font-size: .85rem; }
 .station-label { display: block; font-size: .75rem; color: var(--muted); }
-.item-instruction, .order-notes { margin: .45rem 0 0; padding: .4rem .6rem; background: var(--gold-light); border-left: 3px solid var(--gold-deep); font-size: .82rem; color: #5c3f10; }
+.item-instruction, .order-notes { margin: .45rem 0 0; padding: .4rem .6rem; background: var(--gold-light); border-radius: 4px; font-size: .82rem; color: #5c3f10; }
 .table-head .order-actions { margin-top: 0; }
 .order-actions { margin-top: .75rem; }
 .qr-sheet { text-align: center; }
@@ -285,14 +283,8 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.kpi-chip.kpi-alert {
-  border-left: 3px solid var(--gold);
-}
 .kpi-chip.kpi-alert svg {
   color: var(--gold-deep);
-}
-.kpi-chip.kpi-success {
-  border-left: 3px solid var(--green);
 }
 .kpi-chip.kpi-success svg {
   color: var(--green);
@@ -315,31 +307,6 @@ details.surface > :not(summary) { padding: .9rem 1.1rem .1rem; }
   );
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
 }
-.textil-divider {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .75rem;
-  margin: 1.75rem auto;
-  max-width: 800px;
-}
-.textil-divider::before,
-.textil-divider::after {
-  content: "";
-  flex: 1;
-  height: 3px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--carmine) 0 16px,
-    var(--gold) 16px 22px,
-    var(--green) 22px 38px,
-    #fff 38px 42px,
-    var(--gold) 42px 48px
-  );
-  border-radius: 2px;
-  opacity: .85;
-}
-
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
 .stat-grid .surface { display: flex; flex-direction: column; gap: .3rem; margin: 0; }
 .stat-grid strong { font: 600 1.5rem Georgia, serif; color: var(--ink); font-variant-numeric: tabular-nums; }

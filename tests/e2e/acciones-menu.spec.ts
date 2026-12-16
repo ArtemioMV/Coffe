@@ -127,3 +127,29 @@ test("selector con el diseño del panel", async ({ page }) => {
   await shot(page, "selector-abierto");
   await page.keyboard.press("Escape");
 });
+
+test("catálogo avanzado: tabla paginada; ficha y combos se editan en panel lateral desde «⋮»", async ({ page }) => {
+  await login(page);
+  await page.getByRole("button", { name: "Gestión del restaurante", exact: true }).click();
+  await page.getByRole("button", { name: "Catálogo avanzado", exact: true }).click();
+  const table = page.getByRole("table", { name: "Productos del catálogo avanzado" });
+  await page.getByPlaceholder("Buscar producto o categoría").fill("Caldo verde");
+  await expect(table.getByRole("row")).toHaveCount(2); // cabecera + el producto buscado
+
+  // Ficha: panel lateral; guardar sin cambios confirma con el aviso y cierra el panel.
+  await table.getByRole("button", { name: "Acciones de Caldo verde" }).click();
+  await page.getByRole("menuitem", { name: "Editar ficha" }).click();
+  const ficha = page.getByRole("dialog", { name: "Ficha de «Caldo verde»" });
+  await expect(ficha.getByLabel("Preparación estimada (minutos)")).toBeVisible();
+  await ficha.getByRole("button", { name: "Guardar ficha del producto" }).click();
+  await expect(page.locator(".toast").filter({ hasText: "Cambios guardados." })).toBeVisible();
+  await expect(ficha).toBeHidden();
+
+  // Opciones y combos: otro panel lateral, se cierra con «Cancelar» sin guardar.
+  await table.getByRole("button", { name: "Acciones de Caldo verde" }).click();
+  await page.getByRole("menuitem", { name: "Opciones y combos" }).click();
+  const combos = page.getByRole("dialog", { name: "Opciones y combos de «Caldo verde»" });
+  await expect(combos.getByRole("button", { name: "Añadir grupo" })).toBeVisible();
+  await combos.getByRole("button", { name: "Cancelar" }).click();
+  await expect(combos).toBeHidden();
+});

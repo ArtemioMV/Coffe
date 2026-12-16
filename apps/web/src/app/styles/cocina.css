@@ -66,9 +66,9 @@
 
 .kitchen-lane-orders { display: grid; gap: .65rem; padding: .6rem; }
 .kitchen-empty { padding: .8rem .4rem; margin: 0; color: var(--muted); font-size: .85rem; }
-.kitchen-lane .order-card { padding: .75rem; border-inline-start: 3px solid var(--carmine); }
-.kitchen-lane .order-card.order-delayed { border-inline-start-color: var(--red); background: #fffbfa; }
-.kitchen-lane .order-card.order-ready { border-color: var(--line); border-inline-start-color: var(--green); }
+.kitchen-lane .order-card { padding: .75rem; }
+/* Comanda atrasada (más de 15 min): contorno rojo, además del tiempo marcado en `.order-age.is-delayed`. */
+.kitchen-lane .order-card.order-delayed { border-color: var(--red); }
 .order-age { font-size: .74rem; font-weight: 700; font-variant-numeric: tabular-nums; padding: .1rem .45rem; border-radius: 999px; background: var(--cream); color: var(--ink-secondary); border: 1px solid var(--line); white-space: nowrap; }
 .order-age.is-delayed { background: #fdf0ee; border-color: #f0c4bd; color: var(--red); }
 .order-card-header h3 { color: var(--brand-ink); margin: 0 0 .3rem; }

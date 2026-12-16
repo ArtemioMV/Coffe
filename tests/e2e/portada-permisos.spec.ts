@@ -43,23 +43,34 @@ test("quitar Reportes a Caja lo saca de su menú y el servidor lo bloquea", asyn
   const cashier = await playwright.request.newContext({ baseURL });
   try {
     await page.goto("/panel?vista=users");
-    const caja = page.getByRole("group", { name: "Caja" });
+    // Se ve un resumen por rol; se edita en el panel lateral «Editar permisos».
+    const summary = page.getByRole("table", { name: "Secciones que ve cada rol" });
+    await expect(summary.getByRole("row").filter({ hasText: "Caja" }).first()).toContainText("Reportes");
+    const panel = page.getByRole("dialog", { name: "Permisos por rol" });
+    await page.getByRole("button", { name: "Editar permisos" }).click();
+    const caja = panel.getByRole("group", { name: "Caja" });
     await expect(caja.getByLabel("Caja")).toBeDisabled(); // su sección principal no se quita
     await caja.getByLabel("Reportes").uncheck();
-    // La actualización del panel (la misma que disparan los avisos en vivo) no debe borrar lo marcado sin guardar.
+    // Cerrar el panel y actualizar (lo mismo que disparan los avisos en vivo) no debe borrar lo marcado sin guardar.
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Actualizar" }).click();
+    await page.getByRole("button", { name: "Editar permisos" }).click();
     await expect(caja.getByLabel("Reportes")).not.toBeChecked();
-    await page.getByRole("button", { name: "Guardar permisos" }).click();
+    await panel.getByRole("button", { name: "Guardar permisos" }).click();
     await expect(page.locator(".toast")).toContainText("Permisos guardados.");
+    await expect(panel).toBeHidden();
+    await expect(summary.getByRole("row").filter({ hasText: "Quitadas: Reportes" })).toHaveCount(1);
 
     await login(cashier, baseURL!, "caja@restaurante.test");
     expect((await cashier.get("/api/v1/reports")).status()).toBe(403);
     expect((await (await cashier.get("/api/v1/auth/me")).json()).user.areas).not.toContain("reports");
     expect((await cashier.get("/api/v1/orders")).status()).toBe(200);
 
+    await page.getByRole("button", { name: "Editar permisos" }).click();
     await caja.getByLabel("Reportes").check();
-    await page.getByRole("button", { name: "Guardar permisos" }).click();
-    await expect(page.getByRole("button", { name: "Guardar permisos" })).toBeDisabled(); // nada pendiente: quedó guardado
+    await panel.getByRole("button", { name: "Guardar permisos" }).click();
+    await expect(panel).toBeHidden(); // se guardó: el panel se cierra y el resumen ya no tiene secciones quitadas
+    await expect(summary.getByRole("row").filter({ hasText: "Quitadas:" })).toHaveCount(0);
     expect((await cashier.get("/api/v1/reports")).status()).toBe(200);
   } finally {
     // Limpieza sin aserciones: un fallo aquí no debe tapar el error real de la prueba.

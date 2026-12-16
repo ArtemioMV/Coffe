@@ -5,6 +5,7 @@ import { Button } from "@restaurant/ui";
 import type { Execute } from "./types";
 import { PanelButton } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
+import { alertLabels } from "@/modules/reportes/panel";
 
 type State = {
   state: { status: string; database: string; redis: string };
@@ -18,6 +19,7 @@ export function DiagnosticsPanel({ execute, refresh = 0 }: { execute: Execute; r
   const [audit, setAudit] = useState<{ id: string; action: string; actorId: string; resource: string }[]>([]);
   const [error, setError] = useState("");
   const pagedEvents = usePaged(data?.events ?? [], 8);
+  const pagedAlerts = usePaged(data?.alerts ?? [], 8);
 
   useEffect(() => {
     void Promise.all([
@@ -52,10 +54,13 @@ export function DiagnosticsPanel({ execute, refresh = 0 }: { execute: Execute; r
               <Pagination {...pagedEvents} onPage={pagedEvents.setPage} label="eventos" />
             </>
           )}
-          {data.alerts.length > 0 && (
-            <ul className="report-alerts">
-              {data.alerts.map(a => <li key={a.id}>{a.kind} · {a.id}</li>)}
-            </ul>
+          {pagedAlerts.total > 0 && (
+            <>
+              <ul className="report-alerts">
+                {pagedAlerts.pageItems.map(a => <li key={a.id}>{alertLabels[a.kind] ?? a.kind}</li>)}
+              </ul>
+              <Pagination {...pagedAlerts} onPage={pagedAlerts.setPage} label="alertas" />
+            </>
           )}
         </>
       )}

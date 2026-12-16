@@ -204,7 +204,7 @@
     margin: 0;
     font-size: .95rem;
   }
-  .site-nav a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--gold); padding-left: .75rem; }
+  .site-nav a[aria-current="page"] { box-shadow: none; }
   .nav-user span { max-width: none; }
   .nav-logout { border-bottom: 0; }
   .footer-grid { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
@@ -216,7 +216,7 @@
 .wa-button svg { width: 30px; height: 30px; }
 .wa-button:hover { background: #1ebe5b; }
 .wa-button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-.wa-panel { width: min(19rem, calc(100vw - 2rem)); padding: 1rem 1rem .6rem; background: var(--paper); border: 1px solid var(--line); border-top: 4px solid #25d366; border-radius: 12px; box-shadow: var(--shadow-lg); }
+.wa-panel { width: min(19rem, calc(100vw - 2rem)); padding: 1rem 1rem .6rem; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); }
 .wa-panel-title { margin: 0; font-family: Georgia, serif; font-size: 1.05rem; color: var(--brand-ink); }
 .wa-panel-hint { margin: .2rem 0 .6rem; font-size: .8rem; color: var(--ink-secondary); }
 .wa-panel ul { margin: 0; padding: 0; list-style: none; }

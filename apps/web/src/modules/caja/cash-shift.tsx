@@ -94,7 +94,7 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
   }
 
   return (
-    <section className={`surface cash-shift ${shift ? "is-open" : "is-closed"}`} aria-labelledby="turno-titulo">
+    <section className="surface cash-shift" aria-labelledby="turno-titulo">
       <div className="cash-shift-head">
         <div>
           <h2 id="turno-titulo">Turno de caja</h2>

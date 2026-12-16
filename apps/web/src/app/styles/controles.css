@@ -24,11 +24,11 @@
 /* ---- Avisos breves (toast) ---- */
 .toaster { position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; border: 0; background: transparent; display: none; overflow: visible; }
 .toaster:popover-open { display: grid; gap: .5rem; justify-items: end; }
-.toast { display: flex; align-items: center; gap: .5rem; width: min(22rem, calc(100vw - 2rem)); padding: .55rem .55rem .55rem .9rem; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; background: var(--paper); box-shadow: var(--shadow-md); animation: toast-in .18s ease-out both; }
+.toast { display: flex; align-items: center; gap: .5rem; width: min(22rem, calc(100vw - 2rem)); padding: .55rem .55rem .55rem .9rem; border: 1px solid var(--green); border-radius: 8px; background: var(--paper); box-shadow: var(--shadow-md); animation: toast-in .18s ease-out both; }
 .toast p { flex: 1; margin: 0; font-size: var(--control-text); font-weight: 600; color: var(--ink); }
 .toast p small { display: block; margin-top: .1rem; font-weight: 400; font-size: .78rem; color: var(--ink-secondary); }
-.toast-error { border-left-color: var(--red); }
-.toast-notice { border-left-color: var(--carmine); }
+.toast-error { border-color: var(--red); }
+.toast-notice { border-color: var(--carmine); }
 .toast-close { display: grid; place-items: center; flex: none; width: var(--control-height); height: var(--control-height); border-radius: 6px; background: transparent; color: var(--muted); }
 .toast-close:hover { background: var(--surface-alt); color: var(--carmine); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }

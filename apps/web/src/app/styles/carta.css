@@ -38,7 +38,7 @@
 
 .product-row { display: flex; flex-direction: column; justify-content: space-between; gap: .6rem; padding: .8rem .9rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-sm); transition: border-color .15s ease; }
 .product-row:hover { border-color: var(--line-strong); }
-.product-row.product-in-cart { border-left: 3px solid var(--green); background: var(--cream); }
+.product-row.product-in-cart { background: var(--cream); }
 .product-info { min-width: 0; }
 .product-title-line { display: flex; align-items: center; gap: .45rem; margin-bottom: .3rem; }
 .product-station-icon { display: inline-flex; flex: none; }
