@@ -17,12 +17,15 @@ export function useRun(after: () => unknown, onSessionExpired?: (error: unknown)
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
+    let saved = false;
     try {
       await task?.();
+      saved = Boolean(task);
       if (task && success !== false) toast(success || "Cambios guardados.");
       await after();
     } catch (e) {
       if (onSessionExpired && sessionExpired(e)) onSessionExpired(e);
+      else if (saved && success !== false) toast("El cambio se guardó, pero no se pudo actualizar la vista.", "notice");
       else toast((e as Error).message || "No se pudo completar la acción.", "error");
     } finally {
       locked.current = false;

@@ -22,6 +22,7 @@ export function SidePanel({ open, onClose, title, description, children, modal =
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -35,6 +36,7 @@ export function SidePanel({ open, onClose, title, description, children, modal =
       ref={ref}
       className={`side-panel ${modal ? "is-modal" : "is-drawer"} ${wide ? "is-wide" : ""}`}
       aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
       onCancel={e => { e.preventDefault(); onClose(); }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
@@ -44,7 +46,7 @@ export function SidePanel({ open, onClose, title, description, children, modal =
           <header className="side-panel-head">
             <div>
               <h2 id={titleId}>{title}</h2>
-              {description && <p>{description}</p>}
+              {description && <p id={descriptionId}>{description}</p>}
             </div>
             <button type="button" className="side-panel-close" onClick={onClose} aria-label="Cerrar">
               <X aria-hidden />

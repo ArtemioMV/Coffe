@@ -6,6 +6,7 @@ import { ExternalLink, Star } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import type { GoogleReviews } from "./google-reviews";
 import { restaurantMapsUrl } from "./location";
+import { DisclosureSummary } from "@/components/disclosure-summary";
 
 const number = new Intl.NumberFormat("es-PE");
 
@@ -87,11 +88,11 @@ export function GoogleReviewsPanel() {
       )}
       <div className="review-policies">
         <details>
-          <summary>Términos de uso de las reseñas</summary>
+          <DisclosureSummary>Términos de uso de las reseñas</DisclosureSummary>
           <p>Al consultar las reseñas se aplican los <a href="https://www.google.com/intl/es/help/terms_maps/">Términos de Google Maps</a> y los <a href="https://policies.google.com/terms?hl=es">Términos del Servicio de Google</a>.</p>
         </details>
         <details>
-          <summary>Privacidad de las reseñas</summary>
+          <DisclosureSummary>Privacidad de las reseñas</DisclosureSummary>
           <p>La Posada solicita las reseñas a Google Maps en el momento de la consulta y no guarda los comentarios. Los avatares se cargan desde Google, que aplica su <a href="https://policies.google.com/privacy?hl=es">Política de Privacidad</a>.</p>
         </details>
       </div>

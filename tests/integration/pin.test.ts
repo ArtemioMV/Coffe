@@ -10,7 +10,16 @@ const sessions: string[] = [];
 let duringCompare: (() => Promise<unknown>) | null = null;
 vi.doMock("bcryptjs", async original => {
   const real = await original<typeof import("bcryptjs")>();
-  return { ...real, compare: async (value: string, hashed: string) => { console.log("MOCKCOMPARE", Boolean(duringCompare)); const result = await real.compare(value, hashed); const hook = duringCompare; duringCompare = null; if (hook) await hook(); return result; } };
+  return {
+    ...real,
+    compare: async (value: string, hashed: string) => {
+      const result = await real.compare(value, hashed);
+      const hook = duringCompare;
+      duringCompare = null;
+      if (hook) await hook();
+      return result;
+    }
+  };
 });
 vi.doMock("@/modules/identidad/service", async original => ({ ...(await original<object>()), setSessionCookie: async ({ token }: { token: string }) => { sessions.push(token); } }));
 const { loginPin, setPin } = await import("@/modules/identidad/staff");

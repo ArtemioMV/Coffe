@@ -78,6 +78,8 @@ test("el mozo toma el pedido en la misma pestaña y va directo a cocina", async 
     await dialog.getByLabel("Código de visita", { exact: true }).fill(code);
     await dialog.getByRole("button", { name: "Ver mi cuenta", exact: true }).click();
     await expect(account).toContainText("Total confirmado: S/ 27.00");
+    await guest.reload();
+    await expect(account).toContainText("Total confirmado: S/ 27.00");
     await account.getByRole("button", { name: "Pedir la cuenta", exact: true }).click();
     await expect(account.getByRole("status")).toHaveText("El personal recibió tu solicitud de cuenta.");
   } finally { await guest.close(); }

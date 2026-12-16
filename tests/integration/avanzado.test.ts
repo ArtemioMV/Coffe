@@ -73,6 +73,18 @@ it("permite recobrar por plato tras reembolso completo y conserva el historial",
   expect(await db.refund.count({ where: { paymentId: payment.id } })).toBe(1);
   expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } })).allocation).toEqual(input.itemIds);
 });
+
+it("la división por platos respeta el saldo tras anular parte de un consumo con descuento", async () => {
+  const admin = await user("ADMIN"), waiter = await user("WAITER"), table = await openTable(waiter.id);
+  const { order } = await createOrder(orderBody(table.qrToken, [await product("5.00"), await product("10.00")]), key(), undefined, waiter);
+  const account = await db.attention.findUniqueOrThrow({ where: { id: order.attentionId! } });
+  await setDiscount(account.id, { version: account.version, amount: "8.00", reason: "Cortesía autorizada" }, admin);
+  const canceled = order.items.find(item => item.price === "10.00")!;
+  await changeItem(canceled.id, "cancel", canceled.version, "Anulación parcial autorizada", admin);
+  const remaining = order.items.find(item => item.id !== canceled.id)!;
+  const split = await splitAccount(account.id, { groups: [{ name: "Persona 1", itemIds: [remaining.id] }] }, admin);
+  expect(split).toMatchObject({ total: "0.00", groups: [{ amount: "0.00" }] });
+});
 it("mantiene reservados los platos hasta reembolsar todas las partes del cobro", async () => {
   const admin = await user("ADMIN"), waiter = await user("WAITER"), table = await openTable(waiter.id);
   const first = (await createOrder(orderBody(table.qrToken, [await product("20.00")]), key(), undefined, waiter)).order;

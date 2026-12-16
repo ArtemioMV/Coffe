@@ -11,7 +11,7 @@ import { orderInclude, orderView } from "@/modules/pedidos/order-model";
 import { event, staffIds } from "@/modules/notificaciones/service";
 import { accountBalance } from "./balance";
 
-export async function createGuestSession(qrToken: string, key: string | null) {
+export async function createGuestSession(qrToken: string, key: string | null, previousToken?: string | null) {
   assert(key && /^[a-zA-Z0-9_-]{20,100}$/.test(key), 400, "Falta clave de idempotencia");
   const token = createHmac("sha256", secret()).update(`guest:${qrToken}:${key}`).digest("base64url");
   return serial(async tx => {
@@ -27,6 +27,13 @@ export async function createGuestSession(qrToken: string, key: string | null) {
       }
     }
     assert(attention, 409, "Pide al mozo que abra la atención de tu mesa");
+    if (previousToken && /^[A-Za-z0-9_-]{43}$/.test(previousToken)) {
+      const previous = await tx.guestSession.findFirst({
+        where: { tokenHash: digest(previousToken), attentionId: attention.id, expiresAt: { gt: new Date() } },
+        select: { expiresAt: true }
+      });
+      if (previous) return { token: previousToken, expiresAt: previous.expiresAt };
+    }
     const session = await tx.guestSession.upsert({ where: { tokenHash: digest(token) }, create: { tokenHash: digest(token), attentionId: attention.id, expiresAt: new Date(Date.now() + 4 * 60 * 60 * 1000) }, update: {} });
     assert(session.attentionId === attention.id && session.expiresAt > new Date(), 409, "La sesión anterior terminó. Escanea el QR nuevamente.");
     return { token, expiresAt: session.expiresAt };

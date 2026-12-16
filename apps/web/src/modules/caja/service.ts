@@ -8,7 +8,7 @@ import { orderView, viewFor, orderInclude, BILLABLE, paidCents } from "@/modules
 import { assert } from "@/lib/http";
 import { event } from "@/modules/notificaciones/service";
 import { settings, configuredBusiness } from "@/modules/configuracion/service";
-import { accountBalance } from "@/modules/cuentas/balance";
+import { accountBalance, accountItemShares } from "@/modules/cuentas/balance";
 
 /** Comandas del pedido de la mesa (la primera y las que se le sumaron), en orden. */
 async function accountOrders(tx: Prisma.TransactionClient, orderId: string) {
@@ -73,7 +73,7 @@ export async function payOrder(orderId: string, input: unknown, key: string | nu
     }
     const shift = await tx.cashShift.findFirst({ where: { actorId: actor.id, closedAt: null } });
     assert(shift, 409, "Abre tu turno de caja antes de registrar cobros");
-    const { billable, discount: accountDiscount, charges, due: totalDueBefore } = accountBalance(group, group[0].attention);
+    const { billable, discount: accountDiscount, charges, total, due: totalDueBefore } = accountBalance(group, group[0].attention);
     assert(billable.length, 409, "Pedido no habilitado para cobro");
     assert(data.expectedDue === undefined || cents(data.expectedDue) === totalDueBefore, 409, `El saldo cambió a S/ ${decimal(totalDueBefore)}. Revisa el importe antes de cobrar.`);
     let discount = accountDiscount;
@@ -98,16 +98,10 @@ export async function payOrder(orderId: string, input: unknown, key: string | nu
       }
       const previousIds = [...transactions.values()].filter(t => t.net > 0).flatMap(t => t.itemIds);
       assert(!data.itemIds.some(id => previousIds.includes(id)), 409, "Un plato seleccionado ya fue cobrado");
-      const items = billable.flatMap(o => o.items).filter(i => !["CANCELLED", "REJECTED"].includes(i.status)).sort((a, b) => a.id.localeCompare(b.id));
-      const gross = items.reduce((sum, i) => sum + cents(i.price.toFixed(2)) * i.quantity, 0);
-      const netTotal = [...net.values()].reduce((sum, value) => sum + value, 0);
-      let allocated = 0, selectedTotal = 0;
-      for (const [index, item] of items.entries()) {
-        const part = index === items.length - 1 ? netTotal - allocated : gross ? Math.floor(netTotal * cents(item.price.toFixed(2)) * item.quantity / gross) : 0;
-        allocated += part;
-        if (selected.has(item.id)) selectedTotal += part;
-      }
-      assert(data.itemIds.every(id => items.some(i => i.id === id)) && selectedTotal === cents(data.amount), 422, "El importe no coincide con los platos seleccionados");
+      const shares = accountItemShares(billable, total);
+      assert(data.itemIds.every(id => shares.has(id)), 422, "El importe no coincide con los platos seleccionados");
+      const selectedTotal = data.itemIds.reduce((sum, id) => sum + shares.get(id)!, 0);
+      assert(selectedTotal === cents(data.amount), 422, "El importe no coincide con los platos seleccionados");
     }
     const config = await settings(tx);
 

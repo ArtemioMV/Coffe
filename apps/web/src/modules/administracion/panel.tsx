@@ -27,9 +27,10 @@ import { RolePermissions } from "@/modules/identidad/role-permissions";
 import { ReportsView } from "@/modules/reportes/overview";
 import { ProfileView } from "@/modules/identidad/profile-view";
 import { SkeletonCards } from "@/components/skeleton";
-import { dismissAllToasts, toast, Toaster } from "@/components/toast";
+import { dismissAllToasts, toast } from "@/components/toast";
 
 const tabLabels: Record<string, string> = areaNames;
+const noReload = () => {};
 
 const icons = {
   cash: Wallet,
@@ -99,7 +100,6 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
       if (e.key === "Escape") {
         setShowNotices(false);
         setNavOpen(false);
-        dismissAllToasts();
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -147,6 +147,7 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
   // Si la sesión vence o se cierra en otra pestaña, se vuelve al ingreso en lugar de mostrar un panel vacío.
   const fail = useCallback((e: unknown) => {
     if (sessionExpired(e)) {
+      dismissAllToasts();
       setUser(null);
       setError("Tu sesión terminó. Vuelve a ingresar.");
       window.dispatchEvent(new Event(SESSION_EVENT));
@@ -188,6 +189,7 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
   // Acciones del panel: al terminar bien recargan los datos y avisan; los hijos reciben `run` (ver lib/use-run.ts).
   const afterAction = useCallback(async () => { setError(""); setRefresh(v => v + 1); await load(); }, [load]);
   const { run, busy } = useRun(afterAction, fail);
+  const { run: runLogout, busy: leaving } = useRun(noReload, fail);
 
   useEffect(() => {
     if (initialUser !== undefined) return;
@@ -329,12 +331,15 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
         <Button
           variant="ghost"
           className="workspace-logout"
+          disabled={busy || leaving}
           onClick={() =>
-            void run(async () => {
+            void runLogout(async () => {
               await mutation("auth/logout", {});
+              latestLoad.current += 1;
+              dismissAllToasts();
               setUser(null);
               window.dispatchEvent(new Event(SESSION_EVENT));
-            }, false)
+            }, "Sesión cerrada.")
           }
         >
           <LogOut size={16} /> Cerrar sesión
@@ -453,7 +458,6 @@ export function Panel({ initialUser, initialTab, initialTableId, initialAccount 
           />
         )}
         </div>
-        <Toaster />
       </div>
     </div>
   );

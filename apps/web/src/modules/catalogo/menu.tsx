@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Button } from "@restaurant/ui";
-import { api, mutation, type Category } from "@/lib/client";
+import { api, ApiError, mutation, type Category } from "@/lib/client";
+import { toast } from "@/components/toast";
 import { useCart } from "./use-cart";
 import { ALL, CategoryNav } from "./category-nav";
 import { ProductRow } from "./product-row";
@@ -31,11 +32,13 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(initialCategories === undefined);
   const [busy, setBusy] = useState(false);
-  const [guestReady, setGuestReady] = useState(false);
+  const [guestToken, setGuestToken] = useState("");
   const [attempt, setAttempt] = useState(0);
   const sessionKey = useRef("");
   const products = categories.flatMap(c => c.products);
   const staff = Boolean(table?.open && table.mine);
+  const canOrder = Boolean(table?.open && table.ordering && !table.otherWaiter && (staff || guestToken));
+  const guestStorageKey = `table-account:${tableToken}`;
   const cart = useCart(`restaurant-cart:${tableToken || "browse"}`, products);
 
   useEffect(() => {
@@ -46,22 +49,38 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
       .finally(() => setLoading(false));
   }, [initialCategories]);
   useEffect(() => {
-    if (tableToken) {
-      api<TableInfo>(`tables/resolve/${encodeURIComponent(tableToken)}`)
-        .then(async result => {
-          setTable(result);
-          if (!result.mine && !result.otherWaiter) {
-            try {
-              sessionKey.current ||= crypto.randomUUID();
-              const session = await mutation<{ token: string }>(`public/table-session/${encodeURIComponent(tableToken)}`, {}, "POST", { "Idempotency-Key": sessionKey.current });
-              sessionStorage.setItem(`table-account:${tableToken}`, session.token); setGuestReady(true);
-              if (!result.open) setTable(await api<TableInfo>(`tables/resolve/${encodeURIComponent(tableToken)}`));
-            } catch { /* El personal puede abrir una mesa sin asignación de zona. */ }
+    if (!tableToken) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const path = encodeURIComponent(tableToken);
+    setGuestToken("");
+    void api<TableInfo>(`tables/resolve/${path}`, { signal })
+      .then(async result => {
+        if (signal.aborted) return;
+        setTable(result);
+        if (result.mine || result.otherWaiter) return;
+
+        const previous = sessionStorage.getItem(guestStorageKey);
+        sessionKey.current ||= crypto.randomUUID();
+        const headers = { "Idempotency-Key": sessionKey.current, ...(previous ? { Authorization: `Bearer ${previous}` } : {}) };
+        try {
+          const session = await api<{ token: string }>(`public/table-session/${path}`, { method: "POST", body: "{}", headers, signal });
+          if (signal.aborted) return;
+          sessionStorage.setItem(guestStorageKey, session.token);
+          sessionKey.current = "";
+          setGuestToken(session.token);
+          if (!result.open) {
+            const current = await api<TableInfo>(`tables/resolve/${path}`, { signal });
+            if (!signal.aborted) setTable(current);
           }
-        })
-        .catch(e => setError(e.message));
-    }
-  }, [tableToken, attempt]);
+        } catch (e) {
+          if (!result.open && e instanceof ApiError && e.status === 409) return;
+          throw e;
+        }
+      })
+      .catch(e => { if (!signal.aborted) setError((e as Error).message); });
+    return () => controller.abort();
+  }, [tableToken, guestStorageKey, attempt]);
   /** Reintenta sin recargar la página: vuelve a pedir la carta y la mesa; el pedido en curso se conserva. */
   function retry() {
     setError("");
@@ -77,22 +96,12 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
   }, []);
 
   async function send({ guestName, notes }: { guestName: string; notes: string }) {
-    if (busy) return;
+    if (busy || !canOrder) return;
     setBusy(true);
     setError("");
     cart.idempotencyKey.current ||= crypto.randomUUID();
     try {
-      let accountSession: string | undefined;
-      if (!staff) {
-        // Misma sesión que la de la cuenta mostrada en la carta: cuando el mozo confirme este pedido, esa sesión
-        // queda verificada y el cliente ve su cuenta. Solo se crea una nueva si no había.
-        accountSession = sessionStorage.getItem(`table-account:${tableToken}`) ?? undefined;
-        if (!accountSession) {
-          const session = await mutation<{ token: string }>(`public/table-session/${encodeURIComponent(tableToken)}`, {}, "POST", { "Idempotency-Key": `${cart.idempotencyKey.current}_session` });
-          accountSession = session.token;
-          sessionStorage.setItem(`table-account:${tableToken}`, accountSession);
-        }
-      }
+      const accountSession = staff ? undefined : guestToken;
       const result = await mutation<{ order: { id: string }; token: string }>(
         "orders",
         {
@@ -112,6 +121,7 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
         { "Idempotency-Key": cart.idempotencyKey.current }
       );
       cart.clear();
+      toast(staff ? "Pedido registrado." : "Pedido enviado para revisión del mozo.");
       if (staff && table?.id) {
         router.push(`/panel?vista=tables&mesa=${table.id}`);
         return;
@@ -260,7 +270,7 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
           total={cart.total}
           busy={busy}
           hasTable={Boolean(table)}
-          canOrder={Boolean(table?.open && table.ordering && !table.otherWaiter)}
+          canOrder={canOrder}
           onChange={cart.change}
           onNote={cart.setNote}
           checkout={
@@ -275,7 +285,7 @@ export function Menu({ tableToken, initialCategories }: { tableToken: string; in
       </div>
 
       <OrderBar count={cart.count} total={cart.total} target="pedido-panel" />
-      {guestReady && <GuestAccount storageKey={`table-account:${tableToken}`} />}
+      {guestToken && <GuestAccount key={guestToken} storageKey={guestStorageKey} />}
     </div>
   );
 }

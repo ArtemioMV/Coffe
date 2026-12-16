@@ -8,6 +8,7 @@ import { noIndex } from "@/lib/seo";
 import "./globals.css";
 import { Pwa } from "@/components/pwa";
 import { WhatsAppFloat } from "@/components/whatsapp-float";
+import { Toaster } from "@/components/toast";
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main id="contenido">{children}</main>
         <SiteFooter />
         <WhatsAppFloat />
+        <Toaster />
       </body>
     </html>
   );

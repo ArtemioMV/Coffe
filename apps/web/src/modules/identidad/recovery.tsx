@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { mutation } from "@/lib/client";
+import { toast } from "@/components/toast";
 
 export function Recovery() {
   const [token, setToken] = useState("");
@@ -41,7 +42,10 @@ export function Recovery() {
               setError("");
               const data = Object.fromEntries(new FormData(e.currentTarget));
               mutation<{ message: string }>(token ? "auth/reset" : "auth/forgot", { ...data, token })
-                .then(r => setMessage(r.message))
+                .then(r => {
+                  setMessage(r.message);
+                  toast(token ? "Contraseña actualizada." : "Solicitud de recuperación recibida.");
+                })
                 .catch(e => setError(e.message))
                 .finally(() => setBusy(false));
             }}

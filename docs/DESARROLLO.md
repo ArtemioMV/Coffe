@@ -90,7 +90,7 @@ npm run db:studio
 
 `npm run test:integration` levanta un PostgreSQL embebido efímero y aplica las migraciones versionadas. Cubre concurrencia, idempotencia, inventario, cobros, puntos y cierre de mesa.
 
-Antes de ejecutar las pruebas de navegador, deja PostgreSQL local disponible (`npm run infra:up`) y ejecuta `npx playwright install chromium`. Playwright usa su caché habitual de navegadores. `test:e2e` crea una base efímera `restaurant_test_*` en PostgreSQL local, aplica migraciones, carga demo, levanta otra web en 3100 y elimina solo esa base al terminar. No reutiliza la base de desarrollo ni el servidor 3000. Las capturas de los recorridos quedan en `.cache/` y Playwright guarda las trazas de fallos en `test-results/`.
+Antes de ejecutar las pruebas de navegador, deja PostgreSQL local disponible (`npm run infra:up`) y ejecuta `npx playwright install chromium`. `test:e2e` crea una base efímera `restaurant_test_*`, aplica las migraciones, carga la semilla de demostración y levanta la web en el puerto 3100 con su propia caché de compilación. Las pruebas usan los límites en memoria, con la conexión a Redis deshabilitada. Al terminar se eliminan la base y la caché de esa ejecución. Para usar otro puerto y guardar sus trazas aparte, ejecuta `npm run test:e2e -- --port=3126 --output=.cache/e2e-3126`.
 
 Para repetir recorridos concretos:
 

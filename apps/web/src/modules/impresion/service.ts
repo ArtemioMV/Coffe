@@ -182,13 +182,14 @@ export async function claimJobs(signal?: AbortSignal, waitMs = 20_000) {
     await expireLeases(now);
     const candidates = await db.printJob.findMany({ where: { status: "PENDING", printer: { active: true } }, orderBy: { createdAt: "asc" }, take: 5, select: { id: true } });
     const claimed = [];
+    const leasedUntil = new Date(now.getTime() + LEASE_MS);
     for (const { id } of candidates) {
-      const taken = await db.printJob.updateMany({ where: { id, status: "PENDING" }, data: { status: "SENDING", leasedUntil: new Date(now.getTime() + LEASE_MS), attempts: { increment: 1 } } });
+      const taken = await db.printJob.updateMany({ where: { id, status: "PENDING", printer: { active: true } }, data: { status: "SENDING", leasedUntil, attempts: { increment: 1 } } });
       if (taken.count) claimed.push(id);
     }
     if (claimed.length) {
-      const jobs = await db.printJob.findMany({ where: { id: { in: claimed } }, orderBy: { createdAt: "asc" }, select: { id: true, text: true, printer: { select: { host: true, port: true, width: true } } } });
-      return jobs.map(j => ({ id: j.id, text: j.text, host: j.printer.host, port: j.printer.port, width: j.printer.width }));
+      const jobs = await db.printJob.findMany({ where: { id: { in: claimed }, status: "SENDING", leasedUntil }, orderBy: { createdAt: "asc" }, select: { id: true, text: true, printer: { select: { host: true, port: true, width: true } } } });
+      return jobs.map(j => ({ id: j.id, lease: leasedUntil.getTime(), text: j.text, host: j.printer.host, port: j.printer.port, width: j.printer.width }));
     }
     if (signal?.aborted || Date.now() >= until) return [];
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -198,36 +199,45 @@ export async function claimJobs(signal?: AbortSignal, waitMs = 20_000) {
 async function expireLeases(now: Date) {
   const stale = await db.printJob.findMany({ where: { status: "SENDING", leasedUntil: { lt: now } }, select: { id: true, attempts: true } });
   for (const job of stale) {
-    if (job.attempts >= MAX_ATTEMPTS) await failJob(job.id, "El agente no confirmó la impresión");
-    else await db.printJob.updateMany({ where: { id: job.id, status: "SENDING", leasedUntil: { lt: now } }, data: { status: "PENDING", leasedUntil: null, error: "El agente no respondió; se reintenta" } });
+    const lease: Prisma.PrintJobWhereInput = { status: "SENDING", attempts: job.attempts, leasedUntil: { lt: now } };
+    if (job.attempts >= MAX_ATTEMPTS) await failJob(job.id, lease, "El agente no confirmó la impresión");
+    else await db.printJob.updateMany({ where: { id: job.id, ...lease }, data: { status: "PENDING", leasedUntil: null, error: "El agente no respondió; se reintenta" } });
   }
 }
 
-async function failJob(id: string, error: string) {
-  await serial(async tx => {
-    const failed = await tx.printJob.updateMany({ where: { id, status: { in: ["SENDING", "PENDING"] } }, data: { status: "FAILED", error, leasedUntil: null } });
-    if (!failed.count) return;
+async function failJob(id: string, lease: Prisma.PrintJobWhereInput, error: string) {
+  return serial(async tx => {
+    const failed = await tx.printJob.updateMany({ where: { id, ...lease }, data: { status: "FAILED", error, leasedUntil: null } });
+    if (!failed.count) return false;
     const job = await tx.printJob.findUniqueOrThrow({ where: { id }, include: { printer: { select: { name: true } } } });
     // Avisa a administración y a quien la pidió: sin esto una comanda que no salió pasa inadvertida.
     const recipients = [...new Set([...await staffIds(tx, ["ADMIN"]), ...(job.actorId ? [job.actorId] : [])])];
     await event(tx, "print.failed", job.orderId ?? job.id, `Falló la impresión en ${job.printer.name}`, recipients, `${job.title}: ${error}`);
+    return true;
   });
 }
 
-const resultInput = z.object({ ok: z.boolean(), error: z.string().trim().max(200).default("") });
+const resultInput = z.object({ ok: z.boolean(), error: z.string().trim().max(200).default(""), lease: z.number().int().positive().optional() });
 
 /** Respuesta del agente sobre un trabajo que tomó. */
 export async function reportJob(jobId: string, input: unknown) {
   const data = resultInput.parse(input);
-  const job = await db.printJob.findUnique({ where: { id: jobId }, select: { status: true, attempts: true } });
+  const job = await db.printJob.findUnique({ where: { id: jobId }, select: { status: true, attempts: true, leasedUntil: true } });
   assert(job, 404, "Trabajo no encontrado");
-  assert(job.status === "SENDING", 409, "El trabajo ya no está en curso");
-  if (data.ok) {
-    await db.printJob.updateMany({ where: { id: jobId, status: "SENDING" }, data: { status: "PRINTED", printedAt: new Date(), error: "", leasedUntil: null } });
-    return { ok: true };
-  }
+  assert(job.status === "SENDING" && job.leasedUntil && job.leasedUntil.getTime() > Date.now(), 409, "El trabajo ya no está en curso");
+  assert(data.lease === undefined || data.lease === job.leasedUntil.getTime(), 409, "El resultado corresponde a un intento anterior");
+  const lease: Prisma.PrintJobWhereInput = { status: "SENDING", attempts: job.attempts, leasedUntil: { equals: job.leasedUntil, gt: new Date() } };
   const error = data.error || "La impresora no respondió";
-  if (job.attempts >= MAX_ATTEMPTS) await failJob(jobId, error);
-  else await db.printJob.updateMany({ where: { id: jobId, status: "SENDING" }, data: { status: "PENDING", error, leasedUntil: null } });
+  if (!data.ok && job.attempts >= MAX_ATTEMPTS) {
+    assert(await failJob(jobId, lease, error), 409, "El trabajo ya no está en curso");
+  } else {
+    const changed = await db.printJob.updateMany({
+      where: { id: jobId, ...lease },
+      data: data.ok
+        ? { status: "PRINTED", printedAt: new Date(), error: "", leasedUntil: null }
+        : { status: "PENDING", error, leasedUntil: null }
+    });
+    assert(changed.count, 409, "El trabajo ya no está en curso");
+  }
   return { ok: true };
 }

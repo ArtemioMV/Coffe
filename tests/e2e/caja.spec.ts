@@ -120,17 +120,23 @@ test("caja: turno, cuenta por cobrar, partes iguales, pago mixto con vuelto y ar
 
   // El cierre muestra el importe esperado y conserva el resultado para consultas posteriores.
   await page.getByRole("button", { name: "Cerrar turno y arquear" }).click();
-  const countedCash = page.getByRole("spinbutton", { name: "Efectivo contado (S/)" });
+  const closeDialog = page.getByRole("dialog", { name: "Cerrar turno y arquear" });
+  await expect(closeDialog).toBeVisible();
+  const countedCash = closeDialog.getByRole("spinbutton", { name: "Efectivo contado (S/)" });
   await expect(countedCash).toHaveAccessibleDescription(/Esperado\s+S\/\s*/);
   await countedCash.fill("0.00");
   await page.getByRole("spinbutton", { name: "Yape conciliado (S/)" }).fill("0.00");
   await page.getByRole("button", { name: "Confirmar cierre" }).click();
+  await expect(closeDialog).toBeHidden();
   await expect(page.getByRole("heading", { name: "Diferencia del arqueo" })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Mis arqueos", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Mis arqueos" });
   await expect(history).toContainText("Con diferencia");
-  await history.getByRole("button", { name: "Ver detalle" }).first().click();
+  await expect(history.getByRole("columnheader", { name: "Esperado" })).toBeHidden();
+  const detailSummary = history.locator("summary").first();
+  await detailSummary.focus();
+  await page.keyboard.press("Enter");
   await expect(history.getByRole("columnheader", { name: "Esperado" })).toBeVisible();
   await expect(history.getByRole("columnheader", { name: "Contado" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });

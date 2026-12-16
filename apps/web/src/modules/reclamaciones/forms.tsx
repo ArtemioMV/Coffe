@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { Button } from "@restaurant/ui";
 import { api, mutation, dateTime } from "@/lib/client";
+import { toast } from "@/components/toast";
 
 export function FeedbackForm() {
   const [sent, setSent] = useState(false);
@@ -38,7 +39,10 @@ export function FeedbackForm() {
               setBusy(true);
               setError("");
               mutation("suggestions", values)
-                .then(() => setSent(true))
+                .then(() => {
+                  setSent(true);
+                  toast("Sugerencia registrada.");
+                })
                 .catch(e => setError(e.message))
                 .finally(() => setBusy(false));
             }}
@@ -145,6 +149,7 @@ export function ClaimForm({ initialProvider = null }: { initialProvider?: Provid
         Object.fromEntries(new FormData(e.currentTarget))
       );
       history.replaceState(null, "", `#${result.id}/${result.access}`);
+      toast(`Hoja de reclamación #${result.number} registrada.`);
       await loadReceipt(result.id, result.access);
     } catch (e) {
       setError((e as Error).message);
@@ -222,6 +227,11 @@ export function ClaimForm({ initialProvider = null }: { initialProvider?: Provid
               Conserva este enlace en tus favoritos. Permite consultar el estado de tu hoja y contiene una clave de acceso privado; no lo compartas.
             </p>
           </div>
+        </section>
+      ) : link ? (
+        <section className="surface">
+          <p>{checking ? "Cargando constancia…" : "Puedes volver a intentar cargar la constancia."}</p>
+          <Button type="button" variant="outline" onClick={refreshReceipt} disabled={checking}>Volver a cargar constancia</Button>
         </section>
       ) : (
         <>

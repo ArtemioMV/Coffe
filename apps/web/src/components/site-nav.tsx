@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { api, mutation, SESSION_EVENT, type User } from "@/lib/client";
+import { dismissAllToasts, toast } from "@/components/toast";
 
 type NavUser = Pick<User, "name" | "role">;
 
@@ -44,12 +45,16 @@ export function SiteNav() {
     setLeaving(true);
     try {
       await mutation("auth/logout", {});
-    } finally {
-      setLeaving(false);
+      dismissAllToasts();
       setUser(null);
       close();
       window.dispatchEvent(new Event(SESSION_EVENT));
       router.push("/");
+      toast("Sesión cerrada.");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setLeaving(false);
     }
   }
 

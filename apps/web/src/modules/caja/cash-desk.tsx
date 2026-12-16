@@ -13,6 +13,7 @@ import { methodLabel } from "./labels";
 import { EqualSplit } from "./equal-split";
 import { IssueDocument, type AccountDocument } from "./issue-document";
 import { Pagination, usePaged } from "@/components/pagination";
+import { DisclosureSummary } from "@/components/disclosure-summary";
 import { accountKey, accountStatusLabels, accountTotals, BILLABLE } from "@/modules/cuentas/account-due";
 
 type AccountDetail = {
@@ -151,6 +152,8 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
 
   const billable = summary.orders.filter(o => BILLABLE.includes(o.status));
   const lines = billable.flatMap(o => o.items).filter(i => !["CANCELLED", "REJECTED"].includes(i.status));
+  const pagedLines = usePaged(lines, 10);
+  const pagedPayments = usePaged(detail?.payments ?? [], 8);
   const payTarget = billable[0] ?? summary.orders[0];
   const dueCents = detail ? cents(detail.due) : summary.due;
   const taxPercent = detail ? Math.round(Number(detail.taxRate) * 1000) / 10 : null;
@@ -176,7 +179,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         <caption className="sr-only">Consumo de la mesa</caption>
         <thead><tr><th scope="col">Plato</th><th scope="col">Cant.</th><th scope="col">Importe</th></tr></thead>
         <tbody>
-          {lines.map(item => (
+          {pagedLines.pageItems.map(item => (
             <tr key={item.id}>
               <td>{item.name}{!!item.modifiers?.length && <small>{item.modifiers.map(m => m.name).join(" · ")}</small>}</td>
               <td>{item.quantity}</td>
@@ -187,6 +190,7 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         </tbody>
       </table>
       </div>
+      <Pagination {...pagedLines} onPage={pagedLines.setPage} label="platos de la cuenta" />
 
       {detail && (
         <dl className="cash-totals">
@@ -201,11 +205,11 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
         </dl>
       )}
 
-      {!!detail?.payments.length && (
-        <div className="cash-payments">
-          <h3>Pagos registrados</h3>
-          <ul>
-            {detail.payments.map(p => (
+      {pagedPayments.total > 0 && (
+        <details className="cash-payments">
+          <DisclosureSummary>Pagos registrados ({pagedPayments.total})</DisclosureSummary>
+          <ul aria-label="Pagos de la cuenta">
+            {pagedPayments.pageItems.map(p => (
               <li key={p.id}>
                 <span>{methodLabel(p.method)}{p.reference ? ` · ${p.reference}` : ""}</span>
                 <span>{dateTime(p.createdAt)}</span>
@@ -213,7 +217,8 @@ function AccountPanel({ summary, orders, user, run, busy, shiftOpen }: { summary
               </li>
             ))}
           </ul>
-        </div>
+          <Pagination {...pagedPayments} onPage={pagedPayments.setPage} label="pagos" />
+        </details>
       )}
 
       {/* Todas las acciones de la cuenta en una fila; el cobro va debajo. Antes estaban repartidas arriba y abajo del formulario. */}

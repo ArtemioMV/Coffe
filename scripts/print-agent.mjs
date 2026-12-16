@@ -60,21 +60,21 @@ function send(job) {
   });
 }
 
-async function report(id, result) {
-  const response = await fetch(`${server}/api/v1/print-agent/jobs/${id}/result`, { method: "POST", headers, body: JSON.stringify(result), signal: AbortSignal.timeout(15000) });
+async function report(job, result) {
+  const response = await fetch(`${server}/api/v1/print-agent/jobs/${job.id}/result`, { method: "POST", headers, body: JSON.stringify({ ...result, lease: job.lease }), signal: AbortSignal.timeout(15000) });
   if (!response.ok && response.status !== 409) throw new Error(`El sistema respondió ${response.status}`);
 }
 
 async function handle(job) {
   if (!printed.has(job.id)) {
-    if (!localHost(job.host)) return report(job.id, { ok: false, error: "La IP de la impresora no es de la red local" });
+    if (!localHost(job.host)) return report(job, { ok: false, error: "La IP de la impresora no es de la red local" });
     try { await send(job); printed.add(job.id); if (printed.size > 500) printed.delete(printed.values().next().value); log(`Impreso en ${job.host}:${job.port}`); }
     catch (error) {
       log(`No se pudo imprimir en ${job.host}:${job.port}: ${error.message}`);
-      return report(job.id, { ok: false, error: `Sin conexión con la impresora ${job.host}:${job.port}` });
+      return report(job, { ok: false, error: `Sin conexión con la impresora ${job.host}:${job.port}` });
     }
   }
-  await report(job.id, { ok: true });
+  await report(job, { ok: true });
 }
 
 log(`Agente de impresión activo. Sistema: ${url.origin}`);

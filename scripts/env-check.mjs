@@ -13,7 +13,7 @@ const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclud
   .filter(f => !["scripts/env-check.mjs", "scripts/setup-env.mjs", "scripts/secret-scan.mjs"].includes(f));
 
 // Las pone la plataforma, las pruebas o el agente de impresión (que usa su propio .env.agente): no van en la plantilla.
-const outside = new Set(["NODE_ENV", "NODE_IMAGE", "PORT", "HOSTNAME", "CI", "RESTAURANT_E2E", "PRINT_AGENT_SERVER", "PRINT_AGENT_TOKEN"]);
+const outside = new Set(["NODE_ENV", "NODE_IMAGE", "PORT", "HOSTNAME", "CI", "RESTAURANT_E2E", "RESTAURANT_E2E_RUN", "PRINT_AGENT_SERVER", "PRINT_AGENT_TOKEN"]);
 const read = new Map(); // variable → archivos que la leen del entorno
 const mention = new Set(); // claves de la plantilla citadas en algún archivo
 for (const file of files) {

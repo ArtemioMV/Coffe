@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Button } from "@restaurant/ui";
 import { mutation, User } from "@/lib/client";
 import { brandLogo } from "@/lib/brand";
+import { toast } from "@/components/toast";
 
 export function Access({ onUser, initialError }: { onUser: (user: User) => void; initialError: string }) {
   const [registering, setRegistering] = useState(false);
@@ -19,6 +20,7 @@ export function Access({ onUser, initialError }: { onUser: (user: User) => void;
     const form = Object.fromEntries(new FormData(e.currentTarget));
     try {
       onUser((await mutation<{ user: User }>(registering ? "auth/register" : usingPin ? "auth/pin" : "auth/login", form)).user);
+      if (registering) toast("Tu cuenta fue creada.");
     } catch (e) {
       setError((e as Error).message);
     } finally {

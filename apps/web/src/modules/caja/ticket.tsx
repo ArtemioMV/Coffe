@@ -9,6 +9,7 @@ import { dateTime, Order } from "@/lib/client";
 import { api, mutation } from "@/lib/client";
 import { brandAssets } from "@/lib/brand";
 import { Select } from "@/components/select";
+import { toast } from "@/components/toast";
 
 type NetworkPrinters = { printers: { id: string; name: string; stations: string[]; documents: string[] }[]; agent: { online: boolean; configured: boolean } };
 
@@ -33,7 +34,7 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
   const [selectedType, setSelectedType] = useState(initialType);
   const type = kitchenOnly ? "comanda" : selectedType;
   const [network, setNetwork] = useState<NetworkPrinters | null>(null), [printerId, setPrinterId] = useState("");
-  const [printMessage, setPrintMessage] = useState(""), [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false);
   const printKeys = useRef<Record<string, string>>({});
   useEffect(() => { if (data) void api<NetworkPrinters>("operations/printers/available").then(setNetwork).catch(() => {}); }, [data]);
   const back = () => (history.length > 1 ? router.back() : router.push("/panel"));
@@ -54,8 +55,12 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
     printKeys.current[slot] ||= crypto.randomUUID();
     setSending(true);
     void mutation<{ printers: string[] }>(`operations/print/${data.order.id}`, { type, ...(printerId ? { printerId } : {}) }, "POST", { "Idempotency-Key": printKeys.current[slot] })
-      .then(r => { delete printKeys.current[slot]; setPrintMessage(`Enviado a ${r.printers.join(" y ")}.${network?.agent.online ? "" : " El agente de impresión no está conectado: saldrá cuando se conecte."}`); })
-      .catch(e => setPrintMessage(e.message))
+      .then(r => {
+        delete printKeys.current[slot];
+        toast(`Trabajo de impresión registrado para ${r.printers.join(" y ")}.`, network?.agent.online ? "success" : "notice",
+          network?.agent.online ? undefined : "La impresión queda en cola hasta que el agente se conecte.");
+      })
+      .catch(e => toast(e.message, "error"))
       .finally(() => setSending(false));
   }
 
@@ -93,7 +98,7 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
           <div className="print-network">
             <label>
               Impresora del local
-              <Select value={printerId} onChange={e => { setPrinterId(e.target.value); setPrintMessage(""); }}
+              <Select value={printerId} onChange={e => setPrinterId(e.target.value)}
                 options={[{ value: "", label: routed.length ? `La que corresponde (${routed.map(p => p.name).join(", ")})` : "La que corresponde (ninguna configurada)" }, ...network.printers.map(p => ({ value: p.id, label: p.name }))]} />
             </label>
             <Button variant="outline" disabled={sending || (!printerId && !routed.length)} onClick={sendToPrinter}>
@@ -101,7 +106,6 @@ export function Ticket({ data = null, error = "", type: initialType }: { data?: 
             </Button>
           </div>
         )}
-        <p role="status" className="small-note">{printMessage}</p>
         <p className="small-note">
           «Imprimir documento» usa el diálogo del navegador (térmica de 58 u 80 mm o una impresora común).
         </p>

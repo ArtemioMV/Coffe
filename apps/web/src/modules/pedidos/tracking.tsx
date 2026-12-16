@@ -11,6 +11,7 @@ import { Button } from "@restaurant/ui";
 import { cents, decimal, money, statusLabels } from "@restaurant/contracts";
 import { api, mutation, Order, dateTime } from "@/lib/client";
 import { GuestAccount } from "@/modules/cuentas/guest-account";
+import { toast } from "@/components/toast";
 
 const STEPS = [
   { key: "AWAITING_WAITER", label: "Por confirmar", icon: Clock3 },
@@ -76,6 +77,7 @@ export function Tracking({ id }: { id: string }) {
         access ? { Authorization: `Bearer ${access}` } : {}
       );
       setSaved(true);
+      toast("Valoración registrada.");
     } catch (e) {
       setError((e as Error).message);
     } finally {

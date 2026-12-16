@@ -1,10 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@restaurant/ui";
 import { money } from "@restaurant/contracts";
 import { api, ApiError, dateTime, mutation } from "@/lib/client";
-import { PanelButton } from "@/components/side-panel";
+import { PanelButton, SidePanel } from "@/components/side-panel";
 import { Pagination } from "@/components/pagination";
+import { DisclosureSummary } from "@/components/disclosure-summary";
+import { toast } from "@/components/toast";
 import { paymentMethods } from "./labels";
 
 type Amounts = Record<string, string>;
@@ -27,7 +29,9 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
   const [result, setResult] = useState<Reconciliation | null>(null);
   const key = useRef("");
   const latestRead = useRef(0);
+  const countedId = useId();
   const closing = draft && draft.id === shift?.id ? draft : null;
+  const cancelClosing = () => { if (!busy) setDraft(null); };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +51,10 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
   async function loadShift() {
     const read = ++latestRead.current;
     const { shift: current } = await api<{ shift: Shift | null }>("cash/shifts");
-    if (read === latestRead.current) setShift(current);
+    if (read === latestRead.current) {
+      setShift(current);
+      setLoaded(true);
+    }
     return current;
   }
 
@@ -57,7 +64,7 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
     try {
       const current = await loadShift();
       setDraft(current);
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { toast((e as Error).message, "error"); }
     finally { setBusy(false); }
   }
 
@@ -70,9 +77,11 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
       if (!shift) {
         key.current ||= crypto.randomUUID();
         await mutation("cash/shifts", { opening: String(data.get("opening")) }, "POST", { "Idempotency-Key": key.current });
-        await loadShift();
         setResult(null);
-        key.current = "";
+        toast("Turno de caja abierto.");
+        await loadShift()
+          .then(() => { key.current = ""; })
+          .catch(() => setError("El turno se abrió, pero no se pudo actualizar la vista."));
       } else if (closing) {
         const counted = Object.fromEntries(paymentMethods.map(m => [m.value, String(data.get(m.value) || "0.00")]));
         const closed = await mutation<Reconciliation>(`cash/shifts/${closing.id}/close`, { version: closing.version, counted, expected: closing.expected });
@@ -80,9 +89,11 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
         setResult(closed);
         setShift(null);
         setDraft(null);
+        if (closed.outcome === "BALANCED") toast("Turno cerrado. Arqueo conforme.");
+        else toast("Turno cerrado con diferencia de arqueo.", "notice", "Consulta el detalle en Caja.");
       }
     } catch (e) {
-      setError((e as Error).message);
+      toast((e as Error).message, "error");
       if (e instanceof ApiError && e.status === 409) {
         await loadShift().then(current => {
           if (closing) setDraft(current?.id === closing.id ? current : null);
@@ -109,7 +120,7 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
         </div>
         <div className="order-actions">
           <PanelButton label="Mis arqueos" title="Mis arqueos"><ShiftHistory /></PanelButton>
-          {shift && !closing && <Button variant="outline" disabled={busy} onClick={() => void startClosing()}>Cerrar turno y arquear</Button>}
+          {shift && <Button variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => void startClosing()}>Cerrar turno y arquear</Button>}
         </div>
       </div>
 
@@ -125,25 +136,25 @@ export function CashShiftPanel({ onShift, refresh = 0 }: { onShift?: (open: bool
         </form>
       )}
 
-      {closing && (
-        <form key={closing.id} onSubmit={submit}>
-          <p className="small-note">Cuenta el efectivo del cajón, incluido el fondo inicial. Para los demás medios, compara los cobros menos las devoluciones de este turno.</p>
+      <SidePanel open={Boolean(closing)} onClose={cancelClosing} title="Cerrar turno y arquear" modal
+        description="Cuenta el efectivo del cajón, incluido el fondo inicial. Para los demás medios, compara los cobros menos las devoluciones de este turno.">
+        {closing && <form key={closing.id} onSubmit={submit}>
           <div className="form-grid">
             {paymentMethods.map(m => (
               <label key={m.value}>
-                <span id={`counted-label-${m.value}`}>{m.value === "EFECTIVO" ? "Efectivo contado (S/)" : `${m.label} conciliado (S/)`}</span>
+                <span id={`${countedId}-label-${m.value}`}>{m.value === "EFECTIVO" ? "Efectivo contado (S/)" : `${m.label} conciliado (S/)`}</span>
                 <input name={m.value} type="number" inputMode="decimal" min={m.value === "EFECTIVO" ? "0" : undefined} step="0.01"
-                  defaultValue={closing.expected[m.value] === "0.00" ? "0.00" : ""} aria-labelledby={`counted-label-${m.value}`} aria-describedby={`counted-expected-${m.value}`} required />
-                <span id={`counted-expected-${m.value}`} className="small-note">Esperado {money(closing.expected[m.value])}</span>
+                  defaultValue={closing.expected[m.value] === "0.00" ? "0.00" : ""} aria-labelledby={`${countedId}-label-${m.value}`} aria-describedby={`${countedId}-expected-${m.value}`} required />
+                <span id={`${countedId}-expected-${m.value}`} className="small-note">Esperado {money(closing.expected[m.value])}</span>
               </label>
             ))}
           </div>
           <div className="order-actions">
             <Button className="button-primary" disabled={busy}>Confirmar cierre</Button>
-            <Button type="button" variant="ghost" onClick={() => setDraft(null)}>Seguir con el turno</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={cancelClosing}>Seguir con el turno</Button>
           </div>
-        </form>
-      )}
+        </form>}
+      </SidePanel>
 
       {result && <div role="status"><ReconciliationDetails shift={result} /></div>}
     </section>
@@ -171,25 +182,27 @@ const display = (value?: string) => value === undefined ? "—" : money(value);
 
 function ShiftHistory() {
   const [page, setPage] = useState(1);
-  const [history, setHistory] = useState<{ total: number; pageSize: number; shifts: Reconciliation[] }>();
-  const [selected, setSelected] = useState<Reconciliation>();
+  const [history, setHistory] = useState<{ page: number; total: number; pageSize: number; shifts: Reconciliation[] }>();
   const [error, setError] = useState("");
+  const group = useId();
   useEffect(() => {
     const controller = new AbortController();
-    api<NonNullable<typeof history>>(`cash/shifts/history?page=${page}`, { signal: controller.signal })
-      .then(result => { if (!controller.signal.aborted) setHistory(result); })
+    setError("");
+    api<Omit<NonNullable<typeof history>, "page">>(`cash/shifts/history?page=${page}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setHistory({ ...result, page }); })
       .catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [page]);
   if (error) return <p role="alert" className="error-banner">{error}</p>;
   if (!history) return <p role="status">Cargando arqueos…</p>;
   if (!history.total) return <p className="empty-state">Todavía no tienes turnos cerrados.</p>;
-  return <>
+  return <div aria-busy={history.page !== page}>
     <ul className="feedback-list" aria-label="Turnos cerrados">{history.shifts.map(shift => <li key={shift.id}>
-      <p><strong>{dateTime(shift.closedAt)}</strong> · {outcomeLabel[shift.outcome]}</p>
-      <Button type="button" variant="outline" aria-pressed={selected?.id === shift.id} onClick={() => setSelected(shift)}>Ver detalle</Button>
+      <details name={group}>
+        <DisclosureSummary>{dateTime(shift.closedAt)} · {outcomeLabel[shift.outcome]}</DisclosureSummary>
+        <ReconciliationDetails shift={shift} />
+      </details>
     </li>)}</ul>
-    <Pagination page={page} pageCount={Math.ceil(history.total / history.pageSize)} total={history.total} pageSize={history.pageSize} onPage={next => { setPage(next); setSelected(undefined); }} label="arqueos" />
-    {selected && <ReconciliationDetails shift={selected} />}
-  </>;
+    <Pagination page={history.page} pageCount={Math.ceil(history.total / history.pageSize)} total={history.total} pageSize={history.pageSize} onPage={setPage} label="arqueos" />
+  </div>;
 }

@@ -65,6 +65,7 @@ function AgentBlock({ agent, onChange }: { agent: Data["agent"]; onChange: () =>
       key.current = "";
       setConfirming(false);
       setToken(result.token);
+      toast("Clave del agente de impresión generada.");
       await onChange();
     } catch (e) { toast((e as Error).message || "No se pudo generar la clave.", "error"); }
     finally { setBusy(false); }

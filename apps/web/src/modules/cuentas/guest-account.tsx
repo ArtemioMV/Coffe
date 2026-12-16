@@ -5,6 +5,7 @@ import { Button } from "@restaurant/ui";
 import { money, statusLabels } from "@restaurant/contracts";
 import { api, mutation, type Order } from "@/lib/client";
 import { PanelButton } from "@/components/side-panel";
+import { toast } from "@/components/toast";
 
 type Account = { verified: boolean; status: string; tableName: string; total: string; paid: string; orders?: Order[] };
 
@@ -38,8 +39,9 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
       await mutation(path, {}, "POST", { Authorization: `Bearer ${token}`, "Idempotency-Key": keys.current[path] });
       delete keys.current[path];
       setMessage(bill ? "El personal recibió tu solicitud de cuenta." : "Tu mozo recibió el aviso.");
+      toast(bill ? "Solicitud de cuenta enviada." : "Aviso al mozo enviado.");
       if (bill && account) setAccount({ ...account, status: "BILL_REQUESTED" });
-    } catch (e) { setMessage((e as Error).message); }
+    } catch (e) { toast((e as Error).message, "error"); }
     finally { setBusy(false); }
   }
 
@@ -80,6 +82,7 @@ export function GuestAccount({ orderId, storageKey, tableToken }: { orderId?: st
                   setAccount(await mutation<Account>("public/account/verify", { code }, "POST", { Authorization: `Bearer ${token}` }));
                   setMessage("");
                   close();
+                  toast("Código verificado. Ya puedes ver la cuenta.");
                 } catch (error) { setVerifyError((error as Error).message); }
                 finally { setBusy(false); }
               }}>

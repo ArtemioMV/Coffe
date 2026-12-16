@@ -9,6 +9,7 @@ import { Pagination, usePaged } from "@/components/pagination";
 import { ActionMenu } from "@/components/action-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Select } from "@/components/select";
+import { toast } from "@/components/toast";
 import { CategoriesAdmin, type AdminCategory } from "./categories-admin";
 
 type CatalogData = { categories: AdminCategory[]; products: Product[]; stations?: { code: string; name: string }[] };
@@ -17,7 +18,6 @@ function ProductForm({ data, product, close, busy, run }: { data: CatalogData; p
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState("");
   const [remove, setRemove] = useState(false);
-  const [error, setError] = useState("");
   const photoHelp = useId();
 
   useEffect(() => {
@@ -31,28 +31,22 @@ function ProductForm({ data, product, close, busy, run }: { data: CatalogData; p
   return (
     <form onSubmit={e => {
       e.preventDefault();
-      setError("");
       const fields = new FormData(e.currentTarget);
       fields.delete("photo");
       const values = { ...Object.fromEntries(fields), ...(!product ? { active: true, available: true } : {}), ...(remove ? { imageUrl: "" } : {}) };
-      if (file && file.size > 5 * 1024 * 1024) { setError("La foto debe pesar como máximo 5 MB"); return; }
+      if (file && file.size > 5 * 1024 * 1024) { toast("La foto debe pesar como máximo 5 MB.", "error"); return; }
       const path = product ? `products/${product.id}` : "products";
       const method = product ? "PATCH" : "POST";
       void run(async () => {
-        try {
-          if (file) {
-            const upload = new FormData();
-            upload.set("product", JSON.stringify(values));
-            upload.set("photo", file);
-            await api(path, { method, body: upload });
-          } else {
-            await mutation(path, values, method);
-          }
-          close();
-        } catch (error) {
-          setError(error instanceof Error ? error.message : "No se pudo guardar el plato");
-          throw error;
+        if (file) {
+          const upload = new FormData();
+          upload.set("product", JSON.stringify(values));
+          upload.set("photo", file);
+          await api(path, { method, body: upload });
+        } else {
+          await mutation(path, values, method);
         }
+        close();
       }, product ? `«${String(fields.get("name"))}» actualizado.` : `«${String(fields.get("name"))}» agregado a la carta.`);
     }}>
       <label>Nombre<input name="name" required minLength={2} maxLength={120} defaultValue={product?.name} /></label>
@@ -79,12 +73,10 @@ function ProductForm({ data, product, close, busy, run }: { data: CatalogData; p
         <input name="photo" type="file" className="catalog-photo-input" accept="image/jpeg,image/png,image/webp" aria-describedby={photoHelp} onChange={e => {
           setFile(e.currentTarget.files?.[0]);
           setRemove(false);
-          setError("");
         }} />
         <span id={photoHelp} className="small-note">JPG, PNG o WebP, hasta 5 MB.</span>
       </label>
       {product?.imageUrl && !file && <label><input type="checkbox" checked={remove} onChange={e => setRemove(e.target.checked)} />Quitar la foto actual</label>}
-      {error && <p role="alert" className="error-banner">{error}</p>}
       <div className="order-actions">
         <Button className="button-primary" disabled={busy}>Guardar plato</Button>
         <Button type="button" variant="ghost" onClick={close}>Cancelar</Button>

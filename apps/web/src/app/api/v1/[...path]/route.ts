@@ -61,7 +61,7 @@ async function route(request: Request, context: Context) {
     if (path === "menu" && method === "GET") return json({ categories: await menu() });
     if (parts[0] === "public" && parts[1] === "table-session" && parts[2] && method === "POST") {
       await rateLimit(request, "table-session", 30);
-      return json(await createGuestSession(z.string().min(16).max(150).parse(parts[2]), request.headers.get("idempotency-key")), 201);
+      return json(await createGuestSession(z.string().min(16).max(150).parse(parts[2]), request.headers.get("idempotency-key"), token(request)), 201);
     }
     if (path === "public/account" && method === "GET") return json(await guestAccount(token(request) || ""));
     if (path === "public/account/verify" && method === "POST") {

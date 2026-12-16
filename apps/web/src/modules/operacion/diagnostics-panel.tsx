@@ -5,6 +5,7 @@ import { Button } from "@restaurant/ui";
 import type { Execute } from "./types";
 import { PanelButton } from "@/components/side-panel";
 import { Pagination, usePaged } from "@/components/pagination";
+import { DisclosureSummary } from "@/components/disclosure-summary";
 import { alertLabels } from "@/modules/reportes/panel";
 
 type State = {
@@ -55,12 +56,13 @@ export function DiagnosticsPanel({ execute, refresh = 0 }: { execute: Execute; r
             </>
           )}
           {pagedAlerts.total > 0 && (
-            <>
+            <details>
+              <DisclosureSummary>Alertas operativas ({pagedAlerts.total})</DisclosureSummary>
               <ul className="report-alerts">
                 {pagedAlerts.pageItems.map(a => <li key={a.id}>{alertLabels[a.kind] ?? a.kind}</li>)}
               </ul>
               <Pagination {...pagedAlerts} onPage={pagedAlerts.setPage} label="alertas" />
-            </>
+            </details>
           )}
         </>
       )}

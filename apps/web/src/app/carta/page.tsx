@@ -10,5 +10,6 @@ export async function generateMetadata({ searchParams }: Props) {
 export default async function Page({ searchParams }: Props) {
   const { mesa } = await searchParams;
   const categories = await menu().catch(() => undefined);
-  return <Menu tableToken={typeof mesa === "string" ? mesa : ""} initialCategories={categories} />;
+  const tableToken = typeof mesa === "string" ? mesa : "";
+  return <Menu key={tableToken} tableToken={tableToken} initialCategories={categories} />;
 }

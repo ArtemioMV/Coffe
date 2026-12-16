@@ -4,8 +4,11 @@ import { config as loadEnv } from "dotenv";
 
 loadEnv({ path: path.resolve(process.cwd(), "../../.env"), quiet: true });
 
+const testRun = process.env.RESTAURANT_E2E_RUN;
 const config: NextConfig = {
-  distDir: process.env.RESTAURANT_E2E === "true" ? ".next-e2e" : ".next",
+  distDir: process.env.RESTAURANT_E2E === "true" && testRun && /^restaurant_test_\d+_[a-f0-9]{8}$/.test(testRun)
+    ? `.next-e2e/${testRun}`
+    : ".next",
   transpilePackages: ["@restaurant/database", "@restaurant/contracts", "@restaurant/ui"],
   output: "standalone",
   outputFileTracingRoot: path.join(process.cwd(), "../.."),

@@ -10,6 +10,19 @@ import { issueSession, safeUser, setSessionCookie } from "./service";
 export const PIN_MAX_FAILURES = 5;
 export const PIN_LOCK_MS = 15 * 60_000;
 
+async function lockPin(id: string, pinHash: string | null) {
+  const now = new Date();
+  await db.$transaction(async tx => {
+    const locked = await tx.user.updateMany({
+      where: { id, active: true, pinHash, pinFailures: { gte: PIN_MAX_FAILURES }, OR: [{ pinLockedUntil: null }, { pinLockedUntil: { lte: now } }] },
+      data: { pinFailures: 0, pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) }
+    });
+    if (locked.count) {
+      await tx.auditLog.create({ data: { actorId: id, action: "staff.pin.locked", resource: id, detail: { failures: PIN_MAX_FAILURES } } });
+    }
+  });
+}
+
 /**
  * Ingreso rápido por PIN para el personal de turno. El PIN es corto (4–6 dígitos), así que:
  * - no vale para ADMIN (entra con contraseña), y
@@ -24,10 +37,10 @@ export async function loginPin(input: unknown) {
   let failures = 0;
   if (user && allowed) {
     const now = new Date();
-    const reserved = await db.user.updateMany({ where: { id: user.id, pinFailures: { lt: PIN_MAX_FAILURES }, OR: [{ pinLockedUntil: null }, { pinLockedUntil: { lte: now } }] }, data: { pinFailures: { increment: 1 } } });
+    const reserved = await db.user.updateMany({ where: { id: user.id, active: true, pinHash: user.pinHash, pinFailures: { lt: PIN_MAX_FAILURES }, OR: [{ pinLockedUntil: null }, { pinLockedUntil: { lte: now } }] }, data: { pinFailures: { increment: 1 } } });
     if (!reserved.count) {
       // Si el intento que llenó el contador no llegó a fijar el bloqueo (p. ej. se cayó el proceso), se fija aquí.
-      await db.user.updateMany({ where: { id: user.id, pinFailures: { gte: PIN_MAX_FAILURES }, pinLockedUntil: null }, data: { pinFailures: 0, pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) } });
+      await lockPin(user.id, user.pinHash);
       await compare(data.pin, DUMMY_HASH);
       throw new HttpError(429, "PIN bloqueado por intentos fallidos. Espera 15 minutos o ingresa con tu contraseña.");
     }
@@ -37,8 +50,7 @@ export async function loginPin(input: unknown) {
   const valid = await compare(data.pin, user?.pinHash || DUMMY_HASH);
   if (user && allowed && !valid && failures >= PIN_MAX_FAILURES) {
     // Solo el intento que llena el contador aplica el bloqueo y lo audita (updateMany condicionado: uno gana).
-    const locked = await db.user.updateMany({ where: { id: user.id, pinFailures: { gte: PIN_MAX_FAILURES } }, data: { pinFailures: 0, pinLockedUntil: new Date(Date.now() + PIN_LOCK_MS) } });
-    if (locked.count) await db.auditLog.create({ data: { actorId: user.id, action: "staff.pin.locked", resource: user.id, detail: { failures: PIN_MAX_FAILURES } } });
+    await lockPin(user.id, user.pinHash);
   }
   assert(user && allowed && valid, 401, "Correo o PIN inválidos");
   // La comparación se hizo con el PIN leído al inicio. Si administración lo cambió (o desactivó la cuenta) mientras

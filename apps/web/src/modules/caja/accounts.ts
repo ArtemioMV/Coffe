@@ -8,6 +8,7 @@ import { event } from "@/modules/notificaciones/service";
 import { refreshAccountCharges } from "@/modules/cuentas/charges";
 import { activeRedemptions } from "./redemptions";
 import { paidCents } from "@/modules/pedidos/order-model";
+import { accountBalance, accountItemShares } from "@/modules/cuentas/balance";
 
 export async function setDiscount(id: string, input: unknown, actor: Actor) {
   requireRole(actor, ["ADMIN", "SUPERVISOR"], "El descuento requiere autorización de supervisión");
@@ -36,18 +37,12 @@ export async function splitAccount(id: string, input: unknown, actor: Actor) {
   const account = await db.attention.findUnique({ where: { id }, include: { orders: { orderBy: { number: "asc" }, include: { items: true, payments: { include: { refunds: true } } } } } });
   assert(account && !account.closedAt, 404, "Cuenta no encontrada");
   assert(account.orders.every(o => o.status !== "AWAITING_WAITER" && paidCents(o) === 0), 409, "Divide la cuenta sin pagos vigentes y tras confirmar los pedidos");
-  const items = account.orders.flatMap(o => o.items).filter(i => !["CANCELLED", "REJECTED"].includes(i.status)).sort((a, b) => a.id.localeCompare(b.id));
+  const { billable, total } = accountBalance(account.orders, account);
+  const shares = accountItemShares(billable, total);
   const ids = data.groups.flatMap(g => g.itemIds);
-  assert(ids.length === items.length && new Set(ids).size === ids.length && ids.every(id => items.some(i => i.id === id)), 422, "Asigna cada plato una sola vez");
-  const gross = items.reduce((sum, i) => sum + cents(i.price.toFixed(2)) * i.quantity, 0);
-  const net = gross - cents(account.discount.toFixed(2)) + cents(account.tip.add(account.serviceCharge).toFixed(2));
-  let assigned = 0;
-  const shares = new Map(items.map((item, index) => {
-    const part = index === items.length - 1 ? net - assigned : gross ? Math.floor(net * cents(item.price.toFixed(2)) * item.quantity / gross) : 0;
-    assigned += part; return [item.id, part];
-  }));
-  return { groups: data.groups.map((g, index) => {
+  assert(ids.length === shares.size && new Set(ids).size === ids.length && ids.every(id => shares.has(id)), 422, "Asigna cada plato una sola vez");
+  return { groups: data.groups.map(g => {
     const amount = g.itemIds.reduce((sum, id) => sum + shares.get(id)!, 0);
     return { ...g, amount: decimal(amount) };
-  }), total: decimal(net) };
+  }), total: decimal(total) };
 }

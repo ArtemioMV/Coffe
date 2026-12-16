@@ -1,23 +1,21 @@
 "use client";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /**
  * Avisos breves de resultado («Categoría creada», «No se pudo guardar…»).
  *
- * - `toast("…")` desde cualquier parte del panel; `<Toaster />` va una sola vez en el panel.
- * - Se muestran en la capa superior del navegador (popover), así que también se ven por encima de un panel
- *   lateral o una ventana abierta: antes, el error de un formulario dentro de una ventana quedaba oculto detrás.
- * - Éxito: se cierra solo a los 4 s. Error: 9 s y con botón para cerrarlo. Máximo 3 a la vez.
+ * - `toast("…")` desde cualquier pantalla; `<Toaster />` vive en el layout raíz.
+ * - Usa la capa superior del navegador cuando está disponible. Dentro de una ventana modal, el
+ *   aviso se monta en el diálogo para que siga visible y accesible incluso sin Popover API.
+ * - Éxito: se cierra solo a los 6 s. Error: 9 s. Máximo 3 a la vez.
  * - Lectores de pantalla: región viva aparte (siempre presente), cortés para éxito y asertiva para error.
- * - Se monta en `<body>` (portal): es una capa global, no contenido del módulo; así `<main>` no lleva una
- *   región de alerta vacía permanente.
  */
 /** `notice`: aviso que llega en vivo (pedido listo, cuenta pedida…), con detalle opcional. */
 export type ToastTone = "success" | "error" | "notice";
 type Item = { id: number; tone: ToastTone; text: string; detail?: string };
-const DURATION: Record<ToastTone, number> = { success: 4000, notice: 6000, error: 9000 };
+const DURATION: Record<ToastTone, number> = { success: 6000, notice: 6000, error: 9000 };
 
 let items: Item[] = [];
 let sequence = 0;
@@ -28,6 +26,7 @@ const NONE: Item[] = [];
 const never = () => () => {};
 
 export function dismissToast(id: number) {
+  if (!items.some(item => item.id === id)) return;
   items = items.filter(item => item.id !== id);
   emit();
 }
@@ -53,20 +52,43 @@ export function Toaster() {
   // En el servidor no hay `document`: el portal se monta solo en el navegador.
   const client = useSyncExternalStore(never, () => true, () => false);
   const layer = useRef<HTMLDivElement>(null);
-  const latest = list.at(-1);
+  const [host, setHost] = useState<Element | null>(null);
+  const active = list.length > 0;
+  const popover = client && typeof HTMLElement.prototype.showPopover === "function";
+  const latest = list.find(item => item.id === sequence);
+
+  useEffect(() => {
+    if (!client || !active) {
+      setHost(null);
+      return;
+    }
+    const updateHost = () => {
+      const root = document.fullscreenElement ?? document.body;
+      const dialogs = root.querySelectorAll("dialog[open]");
+      const focusedDialog = document.activeElement?.closest("dialog[open]");
+      setHost(focusedDialog && root.contains(focusedDialog) ? focusedDialog : dialogs.item(dialogs.length - 1) ?? root);
+    };
+    updateHost();
+    const observer = new MutationObserver(updateHost);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["open"] });
+    document.addEventListener("fullscreenchange", updateHost);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("fullscreenchange", updateHost);
+    };
+  }, [active, client]);
 
   useEffect(() => {
     const element = layer.current;
-    if (!element || typeof element.showPopover !== "function") return;
-    // Se vuelve a abrir en cada aviso nuevo para quedar encima de un panel que se haya abierto después.
-    if (element.matches(":popover-open")) element.hidePopover();
-    if (list.length) element.showPopover();
-  }, [list, client]);
+    if (!popover || !element) return;
+    if (active && !element.matches(":popover-open")) element.showPopover();
+    if (!active && element.matches(":popover-open")) element.hidePopover();
+  }, [active, host, popover]);
 
   if (!client) return null;
   return createPortal(
     <>
-      <div ref={layer} popover="manual" className="toaster" aria-label="Avisos">
+      <div ref={layer} popover={popover ? "manual" : undefined} className="toaster" aria-label="Avisos" hidden={!active}>
         {list.map(item => (
           <div key={item.id} className={`toast toast-${item.tone}`}>
             <p>{item.text}{item.detail && <small>{item.detail}</small>}</p>
@@ -79,6 +101,6 @@ export function Toaster() {
       <p className="sr-only" role="status" aria-live="polite">{latest && latest.tone !== "error" ? [latest.text, latest.detail].filter(Boolean).join(". ") : ""}</p>
       <p className="sr-only" role="alert">{latest?.tone === "error" ? latest.text : ""}</p>
     </>,
-    document.body
+    host ?? document.body
   );
 }

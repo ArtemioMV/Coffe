@@ -105,12 +105,14 @@ describe("impresoras configurables", () => {
     const p = await printer({});
     await testPrint(p.id, admin);
     const job = await db.printJob.findFirstOrThrow({ where: { printerId: p.id } });
-    await claim(job.id);
+    const first = await claim(job.id);
     await db.printJob.update({ where: { id: job.id }, data: { leasedUntil: new Date(Date.now() - 1000) } });
+    await expectStatus(reportJob(job.id, { ok: true, lease: first.lease }), 409);
     const again = await claim(job.id);
     expect(again.id).toBe(job.id);
     expect((await db.printJob.findUniqueOrThrow({ where: { id: job.id } })).attempts).toBe(2);
-    await reportJob(job.id, { ok: true });
+    await expectStatus(reportJob(job.id, { ok: false, lease: first.lease }), 409);
+    await reportJob(job.id, { ok: true, lease: again.lease });
   });
 
   it("desactivar una impresora cancela lo que tenía en cola", async () => {
